@@ -626,7 +626,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
               ..add(
                 InfoChip(
                   Icons.change_history,
-                  _fmtCount(d.scene.triangleCount, tr('triángulos')),
+                  _fmtCount(d.scene.triangleCount, trianglesWord),
                 ),
               )
               ..add(
@@ -815,10 +815,10 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                 Icons.grain,
                 ci.sampled
                     ? tr('{a} de {b}', {
-                        'a': _fmtCount(d.cloud.totalLoaded, tr('puntos')),
-                        'b': _fmtCount(ci.totalPoints, tr('puntos')),
+                        'a': _fmtCount(d.cloud.totalLoaded, pointsWord),
+                        'b': _fmtCount(ci.totalPoints, pointsWord),
                       })
-                    : _fmtCount(d.cloud.count, tr('puntos')),
+                    : _fmtCount(d.cloud.count, pointsWord),
               ),
             )
             ..add(
@@ -1546,13 +1546,11 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     }
   }
 
-  static String _fmtCount(int n, [String unit = '']) {
-    if (n == 1 && unit == tr('puntos')) unit = tr('punto');
-    if (n == 1 && unit == tr('triángulos')) unit = tr('triángulo');
-    final u = unit.isEmpty ? '' : ' $unit';
-    if (n >= 1000000) return '${(n / 1000000).toStringAsFixed(2).ldec} ${tr('M')}$u';
-    if (n >= 1000) return '${(n / 1000).toStringAsFixed(1).ldec} ${tr('k')}$u';
-    return '$n$u';
+  static String _fmtCount(int n, String Function(int) word) {
+    final u = word(n);
+    if (n >= 1000000) return '${(n / 1000000).toStringAsFixed(2).ldec} ${tr('M')} $u';
+    if (n >= 1000) return '${(n / 1000).toStringAsFixed(1).ldec} ${tr('k')} $u';
+    return '$n $u';
   }
 
   /// Medida para los chips: 3 cifras significativas y miles separados, igual en todos los formatos.
@@ -2577,7 +2575,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
       chips.add(
         InfoChip(
           Icons.change_history,
-          _fmtCount(c.mesh.triangleCount, tr('triángulos')),
+          _fmtCount(c.mesh.triangleCount, trianglesWord),
         ),
       );
     }

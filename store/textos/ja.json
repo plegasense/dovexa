@@ -59,6 +59,6 @@
  "feature": {
   "tagline": "CAD・3D ビューアー",
   "line": "無料 · 広告なし · オフライン対応",
-  "formats": "STEP · DXF · STL · 3MF · G-code · 点群"
+  "formats": "STEP · DXF · DWG · STL · 3MF · G-code · 点群"
  }
 }

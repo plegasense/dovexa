@@ -122,7 +122,7 @@ def free_slide(out, tagline="Visor CAD y 3D", items=None, foot=("Los archivos de
         for i2, ln in enumerate(wrap(d, sub, f, W - 72 - 208 - 40)[:2]):
             d.text((208, y + 118 + i2 * 40), ln, font=f, fill=(168, 196, 202), anchor="ls")
         y += 220
-    for k, ln in enumerate(["STEP · IGES · DXF · SVG · HPGL", "STL · 3MF · OBJ · PLY · glTF · VRML", "G-code · bgcode · LAS · LAZ · E57 · PCD"]):
+    for k, ln in enumerate(["STEP · IGES · DXF · DWG · SVG · HPGL","STL · 3MF · OBJ · PLY · glTF · VRML", "G-code · bgcode · LAS · LAZ · E57 · PCD"]):
         d.text((W // 2, 1450 + 60 * k), ln, font=ImageFont.truetype(FONT, 38), fill=MINT, anchor="mm")
     d.text((W // 2, 1700), foot[0], font=font(46), fill="white", anchor="mm")
     d.text((W // 2, 1760), foot[1], font=font(46), fill="white", anchor="mm")

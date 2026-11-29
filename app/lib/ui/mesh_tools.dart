@@ -291,7 +291,7 @@ List<Widget> meshChips(MeshFileController c, Bounds b) {
     InfoChip(Icons.description_outlined, tr(i.format)),
     InfoChip(
       Icons.change_history,
-      _count(c.scene.triangleCount, tr('triángulos')),
+      _count(c.scene.triangleCount, trianglesWord(c.scene.triangleCount)),
     ),
   ];
   final e = [for (var k = 0; k < 3; k++) b.max[k] - b.min[k]];
@@ -337,7 +337,6 @@ List<Widget> meshChips(MeshFileController c, Bounds b) {
 String _n(double v) =>
     fmtNum(v, d: v.abs() >= 100 ? 0 : (v.abs() >= 1 ? 1 : 3));
 String _count(int n, String w) {
-  if (n == 1 && w == tr('triángulos')) w = tr('triángulo');
   if (n >= 1000000) return '${fmtNum(n / 1e6, d: 2)} ${tr('M')} $w';
   if (n >= 1000) return '${fmtNum(n / 1000, d: 1)} ${tr('k')} $w';
   return '$n $w';

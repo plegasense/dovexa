@@ -59,6 +59,6 @@
  "feature": {
   "tagline": "Penampil CAD & 3D",
   "line": "Gratis · Tanpa iklan · Bisa offline",
-  "formats": "STEP · DXF · STL · 3MF · G-code · point cloud"
+  "formats": "STEP · DXF · DWG · STL · 3MF · G-code · point cloud"
  }
 }

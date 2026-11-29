@@ -59,6 +59,6 @@
  "feature": {
   "tagline": "Prohlížeč CAD a 3D",
   "line": "Zdarma · Bez reklam · Offline",
-  "formats": "STEP · DXF · STL · 3MF · G-code · mračna bodů"
+  "formats": "STEP · DXF · DWG · STL · 3MF · G-code · mračna bodů"
  }
 }

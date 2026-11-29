@@ -59,6 +59,6 @@
  "feature": {
   "tagline": "CAD 与 3D 查看器",
   "line": "免费 · 无广告 · 离线可用",
-  "formats": "STEP · DXF · STL · 3MF · G-code · 点云"
+  "formats": "STEP · DXF · DWG · STL · 3MF · G-code · 点云"
  }
 }

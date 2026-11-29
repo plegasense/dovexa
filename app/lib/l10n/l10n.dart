@@ -94,6 +94,32 @@ String tr(String es, [Map<String, Object?>? args]) {
   return s;
 }
 
+/// «puntos» o «triángulos» concordando con la cifra [n]. [n] es el número real: desde mil se enseña
+/// abreviado («1,2 k») y las lenguas eslavas piden entonces la forma de «muchos».
+String pointsWord(int n) => _countWord(n, tr('punto'), tr('puntos'), 0);
+String trianglesWord(int n) => _countWord(n, tr('triángulo'), tr('triángulos'), 2);
+
+/// Puntos (de 2 a 4, muchos) y triángulos (de 2 a 4, muchos).
+const _slavicPlurals = {
+  'cs': ['body', 'bodů', 'trojúhelníky', 'trojúhelníků'],
+  'pl': ['punkty', 'punktów', 'trójkąty', 'trójkątów'],
+  'ru': ['точки', 'точек', 'треугольника', 'треугольников'],
+  'uk': ['точки', 'точок', 'трикутники', 'трикутників'],
+};
+
+String _countWord(int n, String one, String other, int i) {
+  final forms = _slavicPlurals[L.lang];
+  if (n == 1) return one;
+  if (forms == null) return other;
+  if (n >= 1000) return forms[i + 1];
+  // En ruso y ucraniano, 21, 31… concuerdan como 1.
+  if ((L.lang == 'ru' || L.lang == 'uk') && n % 10 == 1 && n % 100 != 11) return one;
+  final few = L.lang == 'cs'
+      ? n >= 2 && n <= 4
+      : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
+  return forms[few ? i : i + 1];
+}
+
 /// Espaciado de las cabeceras en mayúsculas: el tailandés y el hindi lo rompen (marcas combinadas).
 double get kCapsSpacing => (L.lang == 'th' || L.lang == 'hi') ? 0 : 1.6;
 

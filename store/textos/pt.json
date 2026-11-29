@@ -59,6 +59,6 @@
  "feature": {
   "tagline": "Visor CAD e 3D",
   "line": "Grátis · Sem anúncios · Funciona offline",
-  "formats": "STEP · DXF · STL · 3MF · G-code · nuvens de pontos"
+  "formats": "STEP · DXF · DWG · STL · 3MF · G-code · nuvens de pontos"
  }
 }

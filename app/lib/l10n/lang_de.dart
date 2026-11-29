@@ -847,7 +847,7 @@ const Map<String, String> kLang_de = {
   '{n}  ({m} distintas)': '{n}  ({m} verschiedene)',
   'Contornos abiertos': 'Offene Konturen',
   'Rendimiento de chapa': 'Blechausbeute',
-  'Caja envolvente': 'Hüllquader',
+  'Caja envolvente': 'Hüllrechteck',
   'Área neta': 'Nettofläche',
   'Guardar DXF de las capas marcadas': 'DXF der markierten Layer speichern',
   'CAPAS QUE SE CORTAN': 'ZU SCHNEIDENDE LAYER',
