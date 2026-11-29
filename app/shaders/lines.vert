@@ -14,7 +14,8 @@ out float v_clip;
 out float v_alpha;
 
 void main() {
-  v_alpha = 1.0;
+  // tint.w < 0 es la pasada de profundidad; 0, el borrado de una máscara.
+  v_alpha = frame_info.tint.w < 0.0 ? 1.0 : frame_info.tint.w;
   vec4 world = frame_info.model * vec4(position, 1.0);
   v_clip = dot(frame_info.clip.xyz, world.xyz) - frame_info.clip.w;
   vec4 p = frame_info.mvp * vec4(position, 1.0);

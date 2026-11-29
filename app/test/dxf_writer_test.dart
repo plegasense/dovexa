@@ -27,4 +27,20 @@ void main() {
     final only = open(utf8.decode(writeDxf(a, layers: {'CORTE'})));
     expect(only.lines.groups.map((g) => g.name).toSet(), {'CORTE'});
   });
+
+  // Con el DXF a medias (sin estas secciones) otros programas se niegan a abrirlo.
+  test('DXF: lo exportado lleva la estructura completa y sin identificadores repetidos', () {
+    const src = '0\nSECTION\n2\nENTITIES\n0\nLINE\n8\nCota ñ\n10\n0\n20\n0\n11\n10\n21\n0\n0\nENDSEC\n0\nEOF\n';
+    final f = const LineSplitter().convert(utf8.decode(writeDxf(open(src))));
+    final pairs = [for (var i = 0; i + 1 < f.length; i += 2) (int.parse(f[i]), f[i + 1])];
+    expect([for (var i = 1; i < pairs.length; i++) if (pairs[i - 1] == (0, 'SECTION')) pairs[i].$2],
+        ['HEADER', 'CLASSES', 'TABLES', 'BLOCKS', 'ENTITIES', 'OBJECTS']);
+    final seed = pairs.indexOf((9, r'$HANDSEED')) + 1;
+    final ids = [for (var i = 0; i < pairs.length; i++) if (i != seed && (pairs[i].$1 == 5 || pairs[i].$1 == 105)) pairs[i].$2];
+    expect(ids.toSet().length, ids.length);
+    for (final (code, value) in pairs) {
+      if (code == 330 || code == 350) expect([...ids, '0'], contains(value));
+    }
+    expect(pairs, contains((2, 'Cota ñ')));
+  });
 }

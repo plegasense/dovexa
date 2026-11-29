@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:io';
 import 'dart:async';
 import 'dart:math' as math;
@@ -13,6 +14,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../io/cad_loader.dart' show cadCacheHit;
 import '../io/gltf_loader.dart' show MissingDataFile;
 import '../io/loader.dart';
+import '../model/lines.dart';
 import '../model/document.dart';
 import '../model/mesh.dart' show Bounds;
 import '../model/pointcloud.dart';
@@ -22,6 +24,7 @@ import '../model/units.dart';
 import '../model/toolpath.dart';
 import '../render/camera.dart';
 import '../render/edl.dart';
+import '../render/fills.dart';
 import '../render/gpu_mesh.dart';
 import '../render/picking.dart';
 import 'cad_tools.dart';
@@ -31,6 +34,8 @@ import 'vector_tools.dart';
 import 'stl_tools.dart';
 import 'threemf_tools.dart';
 import 'mesh_tools.dart';
+import 'plan_share.dart';
+import 'plan_tools.dart';
 import 'rig_player.dart';
 import '../model/mesh_info.dart';
 import '../model/threemf.dart';
@@ -74,6 +79,7 @@ class ViewerPage extends StatefulWidget {
 }
 
 class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
+  final _headerKey = GlobalKey(), _cardKey = GlobalKey();
   final OrbitCamera cam = OrbitCamera();
   final GlobalKey _boundary = GlobalKey();
   final GlobalKey<ScaffoldState> _scaffold = GlobalKey<ScaffoldState>();
@@ -237,6 +243,8 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
   bool _needsFit = false;
   CadController? _cad;
   DrawingController? _draw;
+  PlanController? _plan;
+  bool _planMeasuring = false, _planSearching = false;
   CloudController? _cloud;
   StlController? _stl;
   ThreeMfController? _tmf;
@@ -288,7 +296,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     if (!mounted) return;
     final p = _openedPath;
     if (_doc != null && p != null && !_loading) {
-      _open(p, gcodePlate: _openedPlate, keepSheets: !system, keepView: true);
+      _open(p, gcodePlate: _openedPlate, sheet: _plan?.doc.sheet, keepSheets: !system, keepView: true);
     } else if (_error != null && _errorPath != null && !_loading) {
       _open(_errorPath!, gcodePlate: _errorPlate, keepSheets: !system);
     } else {
@@ -308,6 +316,98 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
       _overlayTick.value++;
     }
   }
+
+  /// El plano se repinta solo; aquí cambian los botones y los gestos al medir o buscar.
+  void _onPlanChanged() {
+    final p = _plan;
+    if (mounted && p != null && (p.measuring != _planMeasuring || p.searching != _planSearching)) {
+      setState(() {
+        _planMeasuring = p.measuring;
+        _planSearching = p.searching;
+      });
+    }
+  }
+
+  void _onPlanLayers() {
+    setState(() {
+      _repaint++;
+      _shape = null; // podía ser de una capa que se acaba de apagar
+    });
+    _overlayTick.value++;
+  }
+
+  /// Margen del dedo en unidades del dibujo.
+  double get _fingerRadius => 18 * 2 * cam.distance * math.tan(cam.fovY / 2) / _viewport.height;
+
+  void _planTouched() {
+    final p = _plan!;
+    if (p.needsRealLength) askRealLength(context, p);
+  }
+
+  /// Cabecera de un plano: cuánto mide y, solo si falta algo, qué no se ve.
+  List<Widget> _planChips(DrawingController dc) {
+    final d = dc.doc;
+    final s = d.lines.bounds.size;
+    // Una presentación se mide en la unidad de su papel; si no la dice, no se inventa.
+    final paper = d.sheet >= 0;
+    final u = paper ? _plan!.paperUnit : dc.unit;
+    final shown = u == null ? null : Units.forFile(u);
+    // Dos decimales siempre: [LengthUnit.length] sumaría otros dos en pulgadas.
+    final k = shown == null ? 1.0 : u!.mmPerUnit / shown.mmPerUnit;
+    var size = '${LengthUnit.numText(s[0] * k, 2)} × ${LengthUnit.numText(s[1] * k, 2)}';
+    if (shown != null && (paper || dc.unitDeclared)) size = '$size ${shown.symbol}';
+    final objects = d.info?.counts.values.fold<int>(0, (a, n) => a + n) ?? 0;
+    final files = d.info?.missingFiles.length ?? 0;
+    return [
+      // Sin unidad declarada no se inventa: las medidas van sin ella hasta que se elija.
+      InfoChip(Icons.straighten, size),
+      if (!dc.unitFromFile)
+        InfoChip(
+          Icons.help_outline_rounded,
+          // En una presentación el tamaño va en la unidad del papel: esta es la del modelo.
+          [if (paper) '${tr('Modelo')}:', dc.unitDeclared ? dc.unit.name : tr('unidad sin indicar')].join(' '),
+          color: dc.unitDeclared ? null : DT.orangeSoft,
+          onTap: () => showUnitSheet(context, dc),
+        ),
+      // En una presentación se dice cuál, aunque no haya otra a la que cambiar.
+      if (hasSheetChoice(d))
+        InfoChip(Icons.article_outlined, '${sheetName(d, d.sheet)} ▾', onTap: () => _pickSheet(d))
+      else if (paper)
+        InfoChip(Icons.article_outlined, sheetName(d, d.sheet)),
+      if (objects > 0 || files > 0)
+        InfoChip(
+          Icons.warning_amber_rounded,
+          tr('No se ve: {l}', {
+            'l': [
+              if (objects == 1) tr('1 objeto') else if (objects > 1) tr('{n} objetos', {'n': objects}),
+              if (files == 1) tr('1 archivo') else if (files > 1) tr('{n} archivos', {'n': files}),
+            ].join(' · '),
+          }),
+          color: DT.orangeSoft,
+          onTap: () => showMissingSheet(context, _plan!, _onPlanLayers),
+        ),
+    ];
+  }
+
+  /// Otra presentación es otra lectura del mismo archivo.
+  void _pickSheet(DrawingDocument d) => showSheetsSheet(context, d, (i) {
+    final p = _openedPath;
+    if (p != null && !_loading && i != d.sheet) _open(p, sheet: i, keepView: true);
+  });
+
+  Widget _drawingMeasureButton() => ToolButton(
+    icon: Icons.straighten_rounded,
+    tooltip: tr('Medir'),
+    active: _measuring,
+    onTap: () {
+      setState(() {
+        _measuring = !_measuring;
+        _measure.clear();
+        _shape = null;
+      });
+      _overlayTick.value++;
+    },
+  );
 
   void _onCloudChanged() {
     if (mounted) {
@@ -334,6 +434,10 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     _playTimer?.cancel();
     _draw?.dispose();
     _draw = null;
+    _plan?.removeListener(_onPlanChanged);
+    _plan?.dispose();
+    _plan = null;
+    _planMeasuring = _planSearching = false;
     _cad?.removeListener(_onCadChanged);
     _cad?.dispose();
     final d = _doc;
@@ -392,7 +496,8 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     });
   }
 
-  Future<void> _open(String path, {int? gcodePlate, bool keepSheets = false, bool keepView = false}) async {
+  Future<void> _open(String path, {int? gcodePlate, int? sheet, bool keepSheets = false, bool keepView = false}) async {
+    final switching = sheet != null && _plan != null && sheet != _plan!.doc.sheet;
     // Al retraducir se conservan la vista de cámara y la medida en curso.
     final t0 = keepView ? _tmf : null, s0 = keepView ? _stl : null;
     final tmfSnap = t0 == null
@@ -448,8 +553,17 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     });
     try {
       final loadWatch = Stopwatch()..start();
-      final doc = await loadDocument(path, gcodePlate: gcodePlate);
+      final doc = await loadDocument(path, gcodePlate: gcodePlate, sheet: sheet);
       if (seq != _loadSeq) return;
+      // El mismo plano, vuelto a leer: sigue con las capas que el usuario había dejado.
+      final before = keepView ? _plan : null;
+      if (before != null && doc is DrawingDocument && doc.isPlan) {
+        final on = {for (final l in before.doc.layers) l.name: l.on};
+        for (final l in doc.layers) {
+          l.on = on[l.name] ?? l.on;
+        }
+        doc.applyLayers();
+      }
       _openedPath = path;
       _openedPlate = gcodePlate;
       if (_kAutoCad.isNotEmpty) {
@@ -470,6 +584,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
       _measuring = false;
       _hidden.clear();
       final chips = <Widget>[];
+      cam.zoomRange = doc is DrawingDocument && doc.isPlan ? (1e-4, 1e4) : (0.02, 60);
       DrawingController? pendingDraw;
       CloudController? pendingCloud;
       switch (doc) {
@@ -526,9 +641,16 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
             ..ortho = true
             ..orbitEnabled = false;
           cam.setView(-math.pi / 2, math.pi / 2 - 0.0005);
-          cam.fit(d.lines.bounds);
+          d.isPlan ? cam.fitPlane(d.lines.bounds) : cam.fit(d.lines.bounds);
           final s = d.lines.bounds.size;
           pendingDraw = DrawingController(d);
+          // La unidad que eligió el usuario tampoco se olvida.
+          final unit = before?.units;
+          if (unit != null && unit.unitDeclared && !unit.unitFromFile) pendingDraw.setUnit(unit.unit);
+          if (d.isPlan) {
+            _needsFit = true; // se reajusta cuando ya está la cabecera, para dejar el plano debajo
+            break; // la cabecera del plano se compone al pintar: [_planChips]
+          }
           final dc = pendingDraw;
           chips.add(
             InfoChip(
@@ -722,8 +844,15 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
             );
           }
       }
+      final plan = doc is DrawingDocument && doc.isPlan ? PlanController(doc, pendingDraw!) : null;
+      if (keepView && _plan != null) plan?.adopt(_plan!);
       _disposeCad();
       _draw = pendingDraw?..addListener(_onDrawChanged);
+      _plan = plan
+        ?..frame = cam.fit
+        ..addListener(_onPlanChanged);
+      _planMeasuring = plan?.measuring ?? false;
+      _planSearching = plan?.searching ?? false;
       _cloud = pendingCloud?..addListener(_onCloudChanged);
       if (doc is ModelDocument && doc.scene.cad != null) {
         _cad = CadController(doc.scene)..addListener(_onCadChanged);
@@ -770,7 +899,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
           cam.fit(doc.scene.bounds());
         }
       }
-      if (snap != null && _doc.runtimeType == doc.runtimeType) {
+      if (snap != null && !switching && _doc.runtimeType == doc.runtimeType) {
         cam
           ..target = snap.$1
           ..distance = snap.$2
@@ -898,7 +1027,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
             } else if (cmd == 'r') {
               showReviewSheet(context, d, onShow: d.show);
             } else if (cmd == 'v') {
-              showVectorSheet(context, d.doc);
+              _plan != null ? showMissingSheet(context, _plan!, _onPlanLayers) : showVectorSheet(context, d.doc);
             } else if (cmd == 'f') {
               d.toggleFill();
             } else if (cmd.startsWith('p:')) {
@@ -1399,6 +1528,11 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
           : e is Error // fallo interno (no una excepción de formato): aviso traducido en vez del texto técnico
               ? tr('El archivo está dañado o no es del formato que indica su extensión.')
               : raw.replaceFirst(RegExp(r'^\w*Exception: '), '');
+      // Si falla otra presentación, el plano que se estaba viendo sigue ahí.
+      if (switching) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+        return;
+      }
       // El documento anterior se cierra: así el aviso no queda sobre el título y las medidas de otro archivo.
       _closeDoc();
       setState(() {
@@ -1478,7 +1612,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
       // Si queda casi recto (a menos de 6°), se endereza al múltiplo de 90° más cercano.
       const q = math.pi / 2;
       final k = (cam.yaw / q).round();
-      if ((cam.yaw - k * q).abs() < 0.105) cam.setView(k * q, cam.pitch);
+      if ((cam.yaw - k * q).abs() < 0.105) _aroundFingers(() => cam.setView(k * q, cam.pitch));
     }
     if (_interactingNow) {
       _interactingNow = false;
@@ -1500,21 +1634,35 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
   }
 
   double _lastRot = 0;
+  Offset _fingers = Offset.zero; // entre los dedos, en coordenadas de la vista
+
+  /// En un plano, el zoom y el giro dejan quieto lo que hay entre los dedos.
+  void _aroundFingers(VoidCallback change) {
+    final d = _doc;
+    if (d is DrawingDocument && d.isPlan) {
+      cam.keepingStill(_fingers.dx, _fingers.dy, _viewport.width, _viewport.height, change);
+    } else {
+      change();
+    }
+  }
 
   void _onScaleUpdate(ScaleUpdateDetails d) {
     final delta = d.focalPoint - _lastFocal;
     _lastFocal = d.focalPoint;
-    if (d.pointerCount >= 2 && _doc is DrawingDocument) {
-      // Giro con dos dedos: el dibujo gira como el papel bajo los dedos.
-      final dr = d.rotation - _lastRot;
-      _lastRot = d.rotation;
-      if (dr != 0) cam.setView(cam.yaw + dr, cam.pitch);
-    }
     if (d.pointerCount >= 2 || !cam.orbitEnabled) {
       cam.pan(delta.dx, delta.dy, _viewport.height);
       final f = d.scale / _lastScale;
       _lastScale = d.scale;
-      if (f != 1 && d.pointerCount >= 2) cam.zoom(f);
+      if (d.pointerCount >= 2) {
+        _fingers = d.localFocalPoint;
+        // Giro con dos dedos: el dibujo gira como el papel bajo los dedos.
+        final dr = _doc is DrawingDocument ? d.rotation - _lastRot : 0.0;
+        _lastRot = d.rotation;
+        _aroundFingers(() {
+          if (dr != 0) cam.setView(cam.yaw + dr, cam.pitch);
+          if (f != 1) cam.zoom(f);
+        });
+      }
     } else {
       cam.orbit(delta.dx, delta.dy);
     }
@@ -1579,7 +1727,14 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
           if (hit != null) _selected.add(hit);
         });
       case DrawingDocument m:
-        if (_measuring) _tapMeasure(d.localPosition, m);
+        if (_plan != null) {
+          final q = _unproject(d.localPosition);
+          _plan!.tap((q.x, q.y), _fingerRadius);
+          _planTouched();
+          _keepAboveCard(d.localPosition);
+        } else if (_measuring) {
+          _tapMeasure(d.localPosition, m);
+        }
       case ToolpathDocument m:
         if (!m.toolpath.isFdm) _pickSegment(m.toolpath, d.localPosition);
       case PointCloudDocument():
@@ -1639,6 +1794,11 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     final dz = e.z - o.z;
     final t = dz.abs() < 1e-12 ? 0.0 : -o.z / dz;
     return vm.Vector2(o.x + (e.x - o.x) * t, o.y + (e.y - o.y) * t);
+  }
+
+  void _aim(Offset screen) {
+    final q = _unproject(screen);
+    _plan?.preview((q.x, q.y), _fingerRadius, screen);
   }
 
   void _tapMeasure(Offset screen, DrawingDocument doc) {
@@ -1725,7 +1885,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
       if (list.isEmpty) return;
       cam.fit(Scene.boundsOfInstances(list));
     } else if (doc is DrawingDocument) {
-      cam.fit(doc.lines.bounds);
+      doc.isPlan ? cam.fitPlane(doc.viewBounds, top: _coveredTop) : cam.fit(doc.viewBounds);
     } else if (doc is ToolpathDocument) {
       cam.fit(doc.toolpath.fitBounds);
     } else if (doc is PointCloudDocument) {
@@ -1733,8 +1893,30 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     }
   }
 
+  /// Parte del alto del visor que queda bajo la cabecera.
+  double get _coveredTop {
+    final box = _headerKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || _viewport.height <= 0) return 0;
+    return box.localToGlobal(Offset(0, box.size.height)).dy / _viewport.height;
+  }
+
+  /// Si la tarjeta de abajo tapa lo que se acaba de tocar, sube el plano hasta dejarlo a la vista.
+  void _keepAboveCard(Offset at) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final box = _cardKey.currentContext?.findRenderObject() as RenderBox?;
+      if (!mounted || box == null || !box.hasSize || box.size.height == 0) return;
+      final top = box.localToGlobal(Offset.zero).dy;
+      // La tarjeta va centrada y mide como mucho 620 de ancho.
+      final off = (at.dx - box.localToGlobal(box.size.center(Offset.zero)).dx).abs();
+      if (at.dy > top - 24 && off < math.min(box.size.width, 620) / 2 + 24) {
+        cam.pan(0, top - 48 - at.dy, _viewport.height);
+      }
+    });
+  }
+
   /// Atrás sale primero de la herramienta activa (medir) y solo después cierra el documento.
   bool _leaveTool() {
+    if (_plan?.back() == true) return true;
     if (_measuring) {
       setState(() {
         _measuring = false;
@@ -1776,7 +1958,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     final ori = MediaQuery.orientationOf(context);
     if (_lastOrientation != null && _lastOrientation != ori && doc is DrawingDocument) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _doc == doc) cam.fit(doc.lines.bounds);
+        if (mounted && _doc == doc) _focusSelection();
       });
     }
     _lastOrientation = ori;
@@ -1797,6 +1979,8 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
       },
       child: Scaffold(
       key: _scaffold,
+      // El teclado de la búsqueda se pone encima: el plano no cambia de tamaño.
+      resizeToAvoidBottomInset: !_planSearching,
       onEndDrawerChanged: (open) => setState(() => _drawerOpen = open),
       endDrawer: switch (doc) {
         ModelDocument d when _isAssembly(d) => Drawer(
@@ -1812,10 +1996,18 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
         ),
         DrawingDocument d => Drawer(
           width: 330,
-          child: LayersPanel(
-            lines: d.lines,
-            onChanged: () => setState(() => _repaint++),
-          ),
+          child: d.isPlan
+              ? PlanLayersPanel(
+                  doc: d,
+                  onChanged: () {
+                    _plan?.layersChanged();
+                    _onPlanLayers();
+                  },
+                )
+              : LayersPanel(
+                  lines: d.lines,
+                  onChanged: () => setState(() => _repaint++),
+                ),
         ),
         ToolpathDocument d => Drawer(
           width: 370,
@@ -1856,7 +2048,20 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                   _open(p);
                 },
               ),
-            if (doc != null) _header(doc),
+            if (doc != null && !_planSearching) _header(doc),
+            if (_planSearching && _plan != null)
+              Positioned(
+                left: 12,
+                right: 84,
+                top: MediaQuery.paddingOf(context).top + 8,
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 620),
+                    child: PlanSearchBar(key: ObjectKey(_plan), c: _plan!, onLayers: _onPlanLayers),
+                  ),
+                ),
+              ),
             if (doc != null)
               Positioned(
                 right: 12,
@@ -1872,6 +2077,19 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
               ListenableBuilder(
                 listenable: _draw!,
                 builder: (_, _) => _problemBar(_draw!),
+              ),
+            if (_plan != null)
+              Positioned(
+                left: 12,
+                right: ori == Orientation.landscape ? 84 : 12,
+                bottom: 0,
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: PlanCard(key: _cardKey, c: _plan!, onLayers: _onPlanLayers),
+                  ),
+                ),
               ),
             if (_cloud != null)
               ListenableBuilder(
@@ -2027,6 +2245,15 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
             onScaleEnd: _onScaleEnd,
             onScaleUpdate: _onScaleUpdate,
             onTapUp: _onTap,
+            // Midiendo un plano, dejar el dedo quieto saca la lupa para apuntar.
+            onLongPressStart: _planMeasuring ? (d) => _aim(d.localPosition) : null,
+            onLongPressMoveUpdate: _planMeasuring ? (d) => _aim(d.localPosition) : null,
+            onLongPressEnd: _planMeasuring
+                ? (_) {
+                    _plan?.release(_fingerRadius);
+                    if (_plan != null) _planTouched();
+                  }
+                : null,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -2075,6 +2302,10 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                     ),
                     size: Size.infinite,
                   ),
+                if (_plan != null) ...[
+                  CustomPaint(painter: PlanOverlay(cam, _plan!, _overlayTick), size: Size.infinite),
+                  PlanLoupe(cam: cam, c: _plan!),
+                ],
               ],
             ),
           ),
@@ -2090,6 +2321,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
         child: Align(
           alignment: Alignment.topLeft,
           child: Glass(
+            key: _headerKey,
             radius: 24,
             padding: const EdgeInsets.fromLTRB(6, 6, 14, 10),
             child: Column(
@@ -2136,7 +2368,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                                 ? tmfChips(_tmf!)
                                 : (_mesh != null
                                       ? meshChips(_mesh!, _mesh!.scene.bounds())
-                                      : _chips)),
+                                      : (_draw != null && _draw!.doc.isPlan ? _planChips(_draw!) : _chips))),
                     ),
                   ),
                 ),
@@ -2240,8 +2472,8 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                     padding: const EdgeInsets.only(left: 8, top: 8),
                     child: Text(
                       tr('Punto  ·  X {x}  ·  Y {y}  ·  toca otro para medir la distancia', {
-                        'x': _measure[0].x.toStringAsFixed(2).ldec,
-                        'y': _measure[0].y.toStringAsFixed(2).ldec,
+                        'x': (_measure[0].x + _drawOrigin.$1).toStringAsFixed(2).ldec,
+                        'y': (_measure[0].y + _drawOrigin.$2).toStringAsFixed(2).ldec,
                       }),
                       style: const TextStyle(
                         color: DT.mint,
@@ -2429,10 +2661,12 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
   }
 
   Widget _problemBar(DrawingController dc) {
-    final list = dc.problems;
     final cur = dc.highlight;
-    final idx = cur == null ? -1 : list.indexOf(cur);
-    if (cur == null || idx < 0) return const SizedBox.shrink();
+    // Los avisos de corte recorren todo el dibujo: solo se calculan si hay uno señalado.
+    if (cur == null) return const SizedBox.shrink();
+    final list = dc.problems;
+    final idx = list.indexOf(cur);
+    if (idx < 0) return const SizedBox.shrink();
     void go(int d) => _showProblem(dc, list[(idx + d) % list.length]);
     return Positioned(
       left: 12,
@@ -2498,17 +2732,23 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     );
   }
 
+  /// Lo que hay que sumar a un punto del dibujo para dar la coordenada del archivo.
+  (double, double) get _drawOrigin => switch (_doc) {
+    DrawingDocument d => d.lines.origin,
+    _ => (0, 0),
+  };
+
   Widget _shapeLabel(Shape sh) {
     String f(double v) => _draw?.len(v) ?? v.toStringAsFixed(2);
     String ar(double v) => _draw?.area(v) ?? v.toStringAsFixed(1);
     final w = sh.maxX - sh.minX, h = sh.maxY - sh.minY;
     final text = switch (sh.kind) {
       ShapeKind.circle =>
-        tr('Círculo  ·  Ø {d}  ·  R {r}  ·  centro ({x}, {y})', {
+        tr('Círculo  ·  Ø {d}  ·  R {r}  ·  centro X {x}  Y {y}', {
           'd': f(sh.radius * 2),
           'r': f(sh.radius),
-          'x': sh.cx.toStringAsFixed(2),
-          'y': sh.cy.toStringAsFixed(2),
+          'x': (sh.cx + _drawOrigin.$1).toStringAsFixed(2).ldec,
+          'y': (sh.cy + _drawOrigin.$2).toStringAsFixed(2).ldec,
         }),
       ShapeKind.arc =>
         tr('Arco  ·  R {r}  ·  {a}°  ·  longitud {l}', {
@@ -2533,7 +2773,9 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
           'a': ar(sh.area),
         }),
       ShapeKind.polyline =>
-        tr('Polilínea  ·  longitud {l}  ·  {n} tramos', {'l': f(sh.length), 'n': sh.pointCount - 1}),
+        sh.pointCount == 2
+            ? tr('Polilínea  ·  longitud {l}  ·  1 tramo', {'l': f(sh.length)})
+            : tr('Polilínea  ·  longitud {l}  ·  {n} tramos', {'l': f(sh.length), 'n': sh.pointCount - 1}),
     };
     return Text(
       text,
@@ -3003,6 +3245,70 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
               ),
             );
         }
+      case DrawingDocument d when d.isPlan:
+        // Un plano se consulta: sin giro a 90°, datos de corte, revisión ni relleno.
+        items
+          ..add(
+            ToolButton(
+              icon: Icons.center_focus_strong_outlined,
+              tooltip: tr('Ajustar'),
+              onTap: _focusSelection,
+            ),
+          )
+          ..add(
+            ToolButton(
+              icon: Icons.layers_outlined,
+              tooltip: tr('Capas'),
+              onTap: () => _scaffold.currentState?.openEndDrawer(),
+            ),
+          )
+          ..addAll([
+            if (hasSheetChoice(_doc as DrawingDocument))
+              ToolButton(
+                icon: Icons.article_outlined,
+                tooltip: tr('Presentaciones'),
+                onTap: () => _pickSheet(_doc as DrawingDocument),
+              ),
+          ])
+          ..add(const _ToolDivider())
+          ..add(
+            ToolButton(
+              icon: Icons.straighten_rounded,
+              tooltip: tr('Medir'),
+              active: _planMeasuring,
+              onTap: () => _plan?.toggle(),
+            ),
+          )
+          ..add(
+            ToolButton(
+              icon: Icons.search_rounded,
+              tooltip: tr('Buscar texto'),
+              active: _planSearching,
+              onTap: () => _planSearching ? _plan?.closeSearch() : _plan?.openSearch(),
+            ),
+          )
+          ..add(const _ToolDivider())
+          ..add(
+            ToolButton(
+              icon: Icons.visibility_off_outlined,
+              tooltip: tr('Qué no se ve'),
+              onTap: () => showMissingSheet(context, _plan!, _onPlanLayers),
+            ),
+          );
+        if (Platform.isAndroid) {
+          items.add(
+            ToolButton(
+              icon: Icons.ios_share_rounded,
+              tooltip: tr('Compartir'),
+              onTap: () => showPlanShareSheet(
+                context,
+                _plan!,
+                cam,
+                _boundary.currentContext?.size ?? MediaQuery.sizeOf(context),
+              ),
+            ),
+          );
+        }
       case DrawingDocument():
         final dc = _draw;
         items
@@ -3073,21 +3379,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
         }
         items
           ..add(const _ToolDivider())
-          ..add(
-            ToolButton(
-              icon: Icons.straighten_rounded,
-              tooltip: tr('Medir'),
-              active: _measuring,
-              onTap: () {
-                setState(() {
-                  _measuring = !_measuring;
-                  _measure.clear();
-                  _shape = null;
-                });
-                _overlayTick.value++;
-              },
-            ),
-          );
+          ..add(_drawingMeasureButton());
       case ToolpathDocument():
         items
           ..add(
@@ -3247,7 +3539,7 @@ class _ViewPainter extends CustomPainter {
     if (r == null || d == null) return;
     final dpr = ui.PlatformDispatcher.instance.views.first.devicePixelRatio;
     // Al girar o hacer zoom se dibuja a menor resolución: en tabletas de gama media el coste
-    // del multimuestreo a 2560×1600 pasa de 80 ms a menos de 30 ms.
+    // del multimuestreo a resolución completa pasa de 80 ms a menos de 30 ms.
     final q = _interactingNow ? 0.6 : 1.0;
     final w = (size.width * dpr * q).round().clamp(1, 4096);
     final h = (size.height * dpr * q).round().clamp(1, 4096);
@@ -3255,6 +3547,26 @@ class _ViewPainter extends CustomPainter {
     ui.Image? under;
     ui.Image? edlDepth;
     var edlStrength = 1.0;
+    // Los rellenos de un plano van entre el fondo y las líneas.
+    final fills = d is DrawingDocument && d.fills.any((f) => f.visible) ? d.fills : null;
+    // Con cientos de miles de líneas no se redibujan en cada fotograma: mientras se mueve un
+    // plano así se recoloca su imagen, que se hace con un margen alrededor de la pantalla.
+    final huge = d is DrawingDocument && d.isPlan && d.lines.segmentCount > _hugePlan ? d : null;
+    if (huge != null && _interactingNow) {
+      final m = cam.projection(w / h) * cam.viewMatrix() as vm.Matrix4;
+      var last = huge.lineImage as ViewImage?;
+      if (last == null || !last.covers(size, m)) {
+        const k = 1.5;
+        final image = r.renderLines(_lines(huge, dpr * q), cam, (w * k).round(), (h * k).round(), transparent: true, zoomOut: k);
+        final area = Rect.fromCenter(center: size.center(Offset.zero), width: size.width * k, height: size.height * k);
+        huge.lineImage = last = ViewImage(image, area, size, m);
+      }
+      canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF0A1214));
+      if (fills != null) paintPlanFills(canvas, size, m, huge, dpr, true);
+      last.draw(canvas, m);
+      return;
+    }
+    huge?.lineImage = null;
     switch (d) {
       case ModelDocument m:
         img = r.render(
@@ -3268,22 +3580,7 @@ class _ViewPainter extends CustomPainter {
           options: options,
         );
       case DrawingDocument m:
-        img = r.renderLines(
-          [
-            for (final g in m.lines.groups)
-              if (g.visible)
-                LineDraw(
-                  m.lines,
-                  g.firstVertex,
-                  g.vertexCount,
-                  // En dibujos muy densos una pasada basta: el grosor ya no se aprecia.
-                  passes: m.lines.segmentCount > 40000 ? 1 : 3,
-                ),
-          ],
-          cam,
-          w,
-          h,
-        );
+        img = r.renderLines(_lines(m, dpr * q), cam, w, h, transparent: fills != null);
       case ToolpathDocument m:
         final t = m.toolpath;
         final totalSeg = t.paths.segmentCount;
@@ -3376,6 +3673,10 @@ class _ViewPainter extends CustomPainter {
         Paint(),
       );
     }
+    if (fills != null) {
+      canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF0A1214));
+      paintPlanFills(canvas, size, cam.projection(w / h) * cam.viewMatrix(), d as DrawingDocument, dpr, _interactingNow);
+    }
     final depth = edlDepth;
     final prog = EdlFx.program;
     if (depth != null && prog != null) {
@@ -3402,6 +3703,39 @@ class _ViewPainter extends CustomPainter {
     );
   }
 
+  static const _hugePlan = 500000;
+
+  /// [scale]: píxeles de la imagen por cada punto de pantalla.
+  List<LineDraw> _lines(DrawingDocument d, double scale) {
+    final masks = d.masks;
+    var erased = 0; // máscaras ya aplicadas
+    final out = <LineDraw>[];
+    // Los grupos van por nivel: antes de los de cada uno, se borra lo que tapan las máscaras.
+    void erase(int level) {
+      for (; erased < level && erased < masks.length; erased++) {
+        final (fill, triangles) = masks[erased];
+        if (fill.visible && out.isNotEmpty) out.add(LineDraw(triangles, 0, triangles.vertexCount, erase: true));
+      }
+    }
+
+    for (final g in d.lines.groups) {
+      if (!g.visible) continue;
+      erase(g.level);
+      out.add(
+        LineDraw(
+          d.lines,
+          g.firstVertex,
+          g.vertexCount,
+          // En dibujos muy densos una pasada basta: el grosor ya no se aprecia.
+          passes: d.lines.segmentCount > 40000 ? 1 : 3,
+          width: g.weight == 0 ? 0 : (const [1.35, 1.8, 2.25][g.weight - 1] * scale).round().clamp(2, 9),
+        ),
+      );
+    }
+    erase(masks.length);
+    return out;
+  }
+
   @override
   bool shouldRepaint(covariant _ViewPainter old) => true;
 }
@@ -3422,35 +3756,212 @@ class _DrawingOverlay extends CustomPainter {
   final DrawingDocument doc;
   final List<vm.Vector2> measure;
 
+  /// Proyección del fotograma en curso: con miles de rótulos no se recalcula en cada punto.
+  late vm.Matrix4 _matrix;
+
   Offset _project(double x, double y, Size size) {
-    final m = cam.projection(size.width / size.height) * cam.viewMatrix();
-    final v = vm.Vector4(x, y, 0, 1)..applyMatrix4(m);
+    final m = _matrix.storage;
+    final w = m[3] * x + m[7] * y + m[15];
     return Offset(
-      (v.x / v.w * 0.5 + 0.5) * size.width,
-      (1 - (v.y / v.w * 0.5 + 0.5)) * size.height,
+      ((m[0] * x + m[4] * y + m[12]) / w * 0.5 + 0.5) * size.width,
+      (0.5 - (m[1] * x + m[5] * y + m[13]) / w * 0.5) * size.height,
     );
+  }
+
+  /// Los trazos que hacen las veces de un texto demasiado pequeño, uno por renglón: se
+  /// añaden a los de su color.
+  void _greek(Map<int, List<double>> strokes, Size size, DrawingText t) {
+    final widths = t.lineWidths;
+    final step = t.emHeight * 1.17; // interlineado de la letra del sistema
+    final last = (widths.length - 1) * step;
+    // Altura del primer renglón respecto al punto del texto.
+    final first = switch (t.alignY) {
+      TextAnchor.baseline => t.height / 2,
+      TextAnchor.bottom => t.height / 2 + last,
+      TextAnchor.middle => last / 2,
+      TextAnchor.top => -t.height / 2,
+    };
+    for (var i = 0; i < widths.length; i++) {
+      if (widths[i] > 0) _stroke(strokes, size, t, widths[i], first - i * step);
+    }
+  }
+
+  void _stroke(Map<int, List<double>> strokes, Size size, DrawingText t, double w, double up) {
+    final r = t.rotation * math.pi / 180, c = math.cos(r), s = math.sin(r);
+    final x = t.x - s * up - c * w * t.alignX / 2, y = t.y + c * up - s * w * t.alignX / 2;
+    // El trazo se corta en el borde de su ventana gráfica, igual que el texto.
+    var from = 0.0, to = 1.0;
+    final box = t.clip;
+    if (box != null) {
+      for (final (p, q) in [(-c * w, x - box.$1), (c * w, box.$3 - x), (-s * w, y - box.$2), (s * w, box.$4 - y)]) {
+        if (p == 0) {
+          if (q < 0) return;
+        } else if (p < 0) {
+          from = math.max(from, q / p);
+        } else {
+          to = math.min(to, q / p);
+        }
+      }
+      if (from >= to) return;
+    }
+    final a = _project(x + c * w * from, y + s * w * from, size), b = _project(x + c * w * to, y + s * w * to, size);
+    if (!(Offset.zero & size).overlaps(Rect.fromPoints(a, b).inflate(1))) return;
+    (strokes[t.color ?? 0xB7CACD] ??= []).addAll([a.dx, a.dy, b.dx, b.dy]);
+  }
+
+  /// Cuerpo al que se maquetan los rótulos; luego se escalan.
+  static const _em = 100.0;
+
+  /// Dónde cae el texto en pantalla, o null si no puede asomar.
+  Offset? _onScreen(DrawingText t, Size size, double pxPerUnit) {
+    final o = _project(t.x, t.y, size);
+    final reach = math.max(
+      t.wrapWidth * pxPerUnit * 1.1,
+      t.emHeight * pxPerUnit * (t.text.length + 2) * math.max(1, t.widthFactor),
+    );
+    return (Offset.zero & size).inflate(reach).contains(o) ? o : null;
+  }
+
+  /// Altura de mayúscula, en píxeles, desde la que se escriben las letras. En un plano
+  /// baja a 1,7 mientras no entren tantas que cueste moverse ni quepan en la caché.
+  double _minCap(Size size, double pxPerUnit, Set<(String, String)> hidden) {
+    if (!doc.isPlan || (_interactingNow && doc.texts.length > 5000)) return 3;
+    var shown = 0;
+    for (final t in doc.texts) {
+      if (t.height * pxPerUnit < 1.7 || hidden.contains((t.layer, t.gate))) continue;
+      if (_onScreen(t, size, pxPerUnit) != null && ++shown > 4000) return 3;
+    }
+    return 1.7;
+  }
+
+  /// El rótulo maquetado y a qué altura va respecto a su punto. Maquetar cuesta mucho más que
+  /// pintar: se hace una vez, sirve para cualquier zoom y se guardan los últimos.
+  (TextPainter, double) _layout(DrawingText t) {
+    final cache = doc.textLayouts;
+    final done = cache[t];
+    if (done != null) return done as (TextPainter, double);
+    final style = TextStyle(
+      color: Color(0xFF000000 | (t.color ?? 0xB7CACD)),
+      fontSize: _em,
+      fontFamily: t.face?.family,
+    );
+    var maxWidth = double.infinity;
+    // Los programas CAD usan letras más estrechas: un margen evita saltos de línea de más.
+    final wrap = t.wrapWidth * _em / t.paintEm * 1.1;
+    if (wrap > 0) {
+      // Como en AutoCAD, una palabra más ancha que su caja sobresale; no se parte.
+      final words = TextPainter(
+        text: TextSpan(text: t.text.replaceAll(' ', '\n'), style: style),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      maxWidth = math.max(wrap / t.paintStretch, words.width.ceilToDouble());
+      words.dispose();
+    }
+    final tp = TextPainter(
+      text: TextSpan(text: t.text, style: style),
+      textAlign: const [TextAlign.left, TextAlign.center, TextAlign.right][t.alignX],
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: maxWidth);
+    final base = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+    final capPx = _em * (t.face?.cap ?? 0.72);
+    final dy = switch (t.alignY) {
+      TextAnchor.baseline => -base,
+      TextAnchor.bottom => -tp.height,
+      TextAnchor.middle => t.multiline ? -tp.height / 2 : capPx / 2 - base,
+      TextAnchor.top => capPx - base,
+    };
+    if (cache.length >= 6000) {
+      for (final old in cache.keys.take(1000).toList()) {
+        (cache.remove(old)! as (TextPainter, double)).$1.dispose();
+      }
+    }
+    return cache[t] = (tp, dy);
   }
 
   @override
   void paint(Canvas canvas, Size size) {
+    _matrix = cam.projection(size.width / size.height) * cam.viewMatrix();
     final pxPerUnit = size.height / (2 * cam.distance * math.tan(cam.fovY / 2));
+    final hidden = {
+      for (final g in doc.lines.groups)
+        if (!g.visible) (g.name, g.gate),
+    };
+    // Hay planos con decenas de miles: pintados de uno en uno no se mueven con soltura.
+    final strokes = <int, List<double>>{};
+    // Y ni así con decenas de miles: mientras se mueve la vista se dejan fuera.
+    final greek = doc.isPlan && !(_interactingNow && doc.texts.length > 5000);
+    final minCap = _minCap(size, pxPerUnit, hidden);
+    void drawStrokes() {
+      strokes.forEach((color, points) {
+        canvas.drawRawPoints(
+          ui.PointMode.lines,
+          Float32List.fromList(points),
+          Paint()
+            ..color = Color(0x73000000 | color)
+            ..strokeWidth = 1,
+        );
+      });
+      strokes.clear();
+    }
+
+    // Las máscaras borran los rótulos anteriores a ellas, en una capa aparte.
+    final masks = doc.masks;
+    final erasing = doc.texts.isNotEmpty && masks.any((m) => m.$1.visible);
+    if (erasing) canvas.saveLayer(Offset.zero & size, Paint());
+    var erased = 0; // máscaras ya aplicadas
+    void erase(int level) {
+      if (!erasing || erased >= level || erased >= masks.length) return;
+      drawStrokes();
+      for (; erased < level && erased < masks.length; erased++) {
+        final fill = masks[erased].$1;
+        if (!fill.visible) continue;
+        final l = fill.loops.first;
+        canvas.drawPath(
+          Path()..addPolygon([for (var i = 0; i + 1 < l.length; i += 2) _project(l[i], l[i + 1], size)], true),
+          Paint()..blendMode = BlendMode.clear,
+        );
+      }
+    }
+
     for (final t in doc.texts) {
-      final px = t.height * pxPerUnit;
-      if (px < 7 || px > 400) continue;
-      final tp = TextPainter(
-        text: TextSpan(
-          text: t.text,
-          style: TextStyle(color: const Color(0xFFB7CACD), fontSize: px),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout(maxWidth: size.width * 2);
-      final o = _project(t.x, t.y, size);
+      if (hidden.contains((t.layer, t.gate))) continue;
+      erase(t.level);
+      final px = t.emHeight * pxPerUnit;
+      // Por debajo es ilegible. Por encima, las letras no caben en el atlas de
+      // glifos y Android deja sin texto ni iconos toda la pantalla.
+      final cap = t.height * pxPerUnit;
+      if (cap < minCap) {
+        // En un plano queda un trazo tenue: se ve dónde hay rótulos y que no faltan.
+        if (greek && cap >= 0.8) _greek(strokes, size, t);
+        continue;
+      }
+      if (px > 400) continue;
+      final o = _onScreen(t, size, pxPerUnit);
+      if (o == null) continue;
+      final (tp, dy) = _layout(t);
       canvas.save();
+      final c = t.clip; // solo lo que asoma por su ventana gráfica
+      if (c != null) {
+        canvas.clipPath(
+          Path()..addPolygon([
+            _project(c.$1, c.$2, size),
+            _project(c.$3, c.$2, size),
+            _project(c.$3, c.$4, size),
+            _project(c.$1, c.$4, size),
+          ], true),
+        );
+      }
       canvas.translate(o.dx, o.dy);
-      canvas.rotate(-t.rotation * math.pi / 180);
-      tp.paint(canvas, Offset(0, -tp.height));
+      // El texto gira con el plano: lo suyo más lo que esté girada la vista.
+      canvas.rotate(cam.yaw + math.pi / 2 - t.rotation * math.pi / 180);
+      final body = t.paintEm * pxPerUnit;
+      canvas.scale(t.paintStretch * body / _em, body / _em);
+      tp.paint(canvas, Offset(-tp.width * t.alignX / 2, dy));
       canvas.restore();
     }
+    erase(masks.length);
+    drawStrokes();
+    if (erasing) canvas.restore();
     final dc = ctrl;
     if (dc != null && dc.fill && dc.analysed) {
       final fillPath = Path()..fillType = PathFillType.evenOdd;

@@ -1258,7 +1258,7 @@ Future<void> showPrintSheet(BuildContext context, StlController c) {
                   Expanded(
                     child: Slider(
                       semanticFormatterCallback: (v) =>
-                          '${tr('Relleno')} ${(v * 100).round()} %',
+                          '${tr('Relleno')} ${pct((v * 100).round())}',
                       value: c.infill,
                       min: 0,
                       max: 1,
@@ -1272,7 +1272,7 @@ Future<void> showPrintSheet(BuildContext context, StlController c) {
                   ConstrainedBox(
                     constraints: const BoxConstraints(minWidth: 44),
                     child: Text(
-                      '${(c.infill * 100).round()} %',
+                      pct((c.infill * 100).round()),
                       softWrap: false,
                       textAlign: TextAlign.right,
                       style: const TextStyle(fontWeight: FontWeight.w600),
@@ -1351,14 +1351,14 @@ Future<void> showPrintSheet(BuildContext context, StlController c) {
                                     },
                                   )
                                 : Units.tru('Cabe {l} ({x} × {y} × {z} mm)', {
-                                    'l': best.label.toLowerCase(),
+                                    'l': best.label.lowerFirst,
                                     'x': Units.number(c.bedPreset.x, d: 0),
                                     'y': Units.number(c.bedPreset.y, d: 0),
                                     'z': Units.number(c.bedPreset.z, d: 0),
                                   }))
                           : Units.tru('No cabe: sobran {o} mm incluso {l}.', {
                               'o': Units.number(best.overflow),
-                              'l': best.label.toLowerCase(),
+                              'l': best.label.lowerFirst,
                             }),
                       style: TextStyle(
                         fontWeight: FontWeight.w600,
@@ -1388,7 +1388,7 @@ Future<void> showPrintSheet(BuildContext context, StlController c) {
                   Expanded(
                     child: Slider(
                       semanticFormatterCallback: (v) =>
-                          '${tr('Ángulo máximo')} ${v.toStringAsFixed(v.abs() >= 10 ? 0 : 1)}',
+                          '${tr('Ángulo máximo')} ${v.toStringAsFixed(v.abs() >= 10 ? 0 : 1).ldec}',
                       value: c.overhangDeg,
                       min: 20,
                       max: 70,
@@ -1601,7 +1601,7 @@ Future<void> showMeshSectionSheet(BuildContext context, StlController c) {
           if (c.sectionAxis >= 0) ...[
             Slider(
               semanticFormatterCallback: (v) =>
-                  '${tr('Sección')} ${(v * 100).round()} %',
+                  '${tr('Sección')} ${pct((v * 100).round())}',
               value: c.sectionT,
               onChanged: (v) => c.setSection(c.sectionAxis, t: v),
             ),
@@ -1728,7 +1728,7 @@ List<Widget> _orientationRows(StlController c) {
               'a': Units.areaCm2N(o.overhangMm2 / 100),
             }) +
             (!isCur && cur.overhangMm2 > 0 && delta.abs().round() > 0
-                ? ' (${delta >= 0 ? '+' : '−'}${delta.abs().round()} %)'
+                ? ' (${delta >= 0 ? '+' : '−'}${pct(delta.abs().round())})'
                 : '') +
             Units.tru(' · alto {h} mm', {'h': Units.number(o.heightMm, d: 0)}),
         color: i == 0 ? DT.mint : null,

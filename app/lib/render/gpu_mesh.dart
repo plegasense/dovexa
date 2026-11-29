@@ -716,6 +716,8 @@ class LineDraw {
     this.passes = 1,
     this.points = false,
     this.pointSize = 3.0,
+    this.erase = false,
+    this.width = 0,
   });
   final LineSet set;
   final int firstVertex;
@@ -728,6 +730,12 @@ class LineDraw {
   /// Dibuja cada vértice como un punto (nubes de puntos) en lugar de pares como segmentos.
   final bool points;
   final double pointSize;
+
+  /// Triángulos que borran lo ya dibujado (máscaras de un plano).
+  final bool erase;
+
+  /// Ancho en píxeles de una línea gruesa de un plano; 0: lo fijan [passes].
+  final int width;
 }
 
 extension LineRendering on DovexaRenderer {
@@ -739,6 +747,7 @@ extension LineRendering on DovexaRenderer {
     int h, {
     bool transparent = false,
     bool depthPass = false,
+    double zoomOut = 1, // abarca esa proporción de más alrededor de la vista
   }) {
     ensureTargets(w, h);
     final ctx = gpu.gpuContext;
@@ -760,10 +769,12 @@ extension LineRendering on DovexaRenderer {
     final pass = cb.createRenderPass(target);
     final pipe = linePipeline;
     pass.bindPipeline(pipe);
-    pass.setDepthWriteEnable(true);
-    pass.setDepthCompareOperation(gpu.CompareFunction.lessEqual);
+    // Con máscaras manda el orden de dibujo: a la misma profundidad, el redondeo dejaría ver lo tapado.
+    final painter = draws.any((d) => d.erase);
+    pass.setDepthWriteEnable(!painter);
+    pass.setDepthCompareOperation(painter ? gpu.CompareFunction.always : gpu.CompareFunction.lessEqual);
     pass.setCullMode(gpu.CullMode.none);
-    final mvp = cam.projection(w / h) * cam.viewMatrix();
+    final mvp = vm.Matrix4.diagonal3Values(1 / zoomOut, 1 / zoomOut, 1) * cam.projection(w / h) * cam.viewMatrix() as vm.Matrix4;
     final host = ctx.createHostBuffer();
     final slot = pipe.vertexShader.getUniformSlot('FrameInfo');
     const stride = LineSet.floatsPerVertex * 4;
@@ -776,7 +787,11 @@ extension LineRendering on DovexaRenderer {
               ))
               as gpu.DeviceBuffer;
       pass.setPrimitiveType(
-        d.points ? gpu.PrimitiveType.point : gpu.PrimitiveType.line,
+        d.erase
+            ? gpu.PrimitiveType.triangle
+            : d.points
+            ? gpu.PrimitiveType.point
+            : gpu.PrimitiveType.line,
       );
       pass.bindVertexBuffer(
         gpu.BufferView(
@@ -785,14 +800,30 @@ extension LineRendering on DovexaRenderer {
           lengthInBytes: d.vertexCount * stride,
         ),
       );
-      final passes = d.points ? 1 : d.passes.clamp(1, 4);
-      for (var k = 0; k < passes; k++) {
+      // Gruesa: repetida de píxel en píxel en horizontal y en vertical, centrada en su sitio.
+      final n = d.width;
+      final half = (n - 1) / 2;
+      final shifts = n > 0
+          ? [
+              for (var k = 0; k < n; k++) (k - half, 0.0),
+              for (var k = 0; k < n; k++)
+                if (k != half) (0.0, k - half),
+            ]
+          : offsets.sublist(0, d.points || d.erase ? 1 : d.passes.clamp(1, 4));
+      for (final shift in shifts) {
         final u = Float32List(44)
           ..setAll(0, mvp.storage)
-          ..setAll(16, depthPass ? [0, cam.nearFar.$1, cam.nearFar.$2, -1] : [d.tint, d.tint, d.tint, 1])
+          ..setAll(
+            16,
+            depthPass
+                ? [0, cam.nearFar.$1, cam.nearFar.$2, -1]
+                : d.erase
+                ? [0, 0, 0, 0]
+                : [d.tint, d.tint, d.tint, 1],
+          )
           ..setAll(20, [
-            offsets[k].$1 * 2 / w,
-            offsets[k].$2 * 2 / h,
+            shift.$1 * 2 / w,
+            shift.$2 * 2 / h,
             d.pointSize,
             0,
           ])

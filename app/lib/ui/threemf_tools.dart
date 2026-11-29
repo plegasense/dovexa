@@ -355,7 +355,7 @@ class ThreeMfController extends ChangeNotifier {
     if (t[0] == _kPart && (o.parts.length > 1 || n.name != o.name)) {
       b.write(' › ${n.name}');
       final role = TmfRole.values[t[2]];
-      if (role != TmfRole.normal) b.write(' (${tr(_roleName[role]!).toLowerCase()})');
+      if (role != TmfRole.normal) b.write(' (${tr(_roleName[role]!).midNoun})');
       final slot = t[3];
       if (slot > 0 && slot <= project.filaments.length) {
         final f = project.filaments[slot - 1];
@@ -863,7 +863,7 @@ Future<void> showTmfPartsSheet(
                       Padding(
                         padding: const EdgeInsets.only(top: 3),
                         child: Text(
-                          tr('Ajustes propios: {a}', {'a': o.overrides.entries.map((e) => '${_label(e.key).toLowerCase()} ${_val(e.key, e.value)}').join(' · ')}),
+                          tr('Ajustes propios: {a}', {'a': o.overrides.entries.map((e) => '${_label(e.key).midNoun} ${_val(e.key, e.value)}').join(' · ')}),
                           style: const TextStyle(color: DT.orangeSoft, fontSize: 12),
                         ),
                       ),

@@ -6,7 +6,7 @@ import 'theme.dart';
 
 /// Superficie translúcida para barras y tarjetas flotantes.
 ///
-/// Sin desenfoque de fondo: en tabletas Android medianas (Mali-G57, 2560×1600) el
+/// Sin desenfoque de fondo: en tabletas Android de gama media el
 /// `BackdropFilter` sobre una vista 3D que cambia cada fotograma costaba unos 35 ms.
 class Glass extends StatelessWidget {
   const Glass({

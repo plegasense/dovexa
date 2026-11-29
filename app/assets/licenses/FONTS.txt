@@ -1,0 +1,40 @@
+Dovexa Simplex (assets/fonts/dovexa_simplex.ttf)
+
+Roman Simplex font of LibreCAD (simplex.lff).
+Authors: Hershey fonts (basic Latin); Rallaz <rallazz@gmail.com> (Latin 1 and Extended A).
+License: public domain + GNU GPL version 2 or later. Dovexa distributes it under the
+GNU GPL version 3 (see the Dovexa license).
+Source: https://github.com/LibreCAD/LibreCAD
+Modified for Dovexa on 2026-11-29: converted to TrueType and missing characters added
+(tools/fonts/make_fonts.py in the Dovexa source code).
+
+The following acknowledgements are distributed with the Hershey font data, as its license
+requires:
+
+The Hershey Fonts were originally created by Dr. A. V. Hershey while working at the
+U. S. National Bureau of Standards.
+
+The format of the Font data in this distribution was originally created by
+James Hurt, Cognition, Inc., 900 Technology Park Drive, Billerica, MA 01821
+(mit-eddie!ci-dandelion!hurt).
+
+
+Dovexa Osifont, modified version of osifont (assets/fonts/dovexa_osifont.ttf)
+
+Created by Zefram Cochrane, hikikomori82@gmail.com, with FontForge 2.0.
+Source: https://github.com/hikikomori82/osifont
+Distributed under GNU LGPL version 3 with GPL font exception. Dovexa distributes it under
+the GNU GPL version 3 (see the Dovexa license).
+
+As a special exception, if you create a document which uses this font, and embed this font
+or unaltered portions of this font into the document, this font does not by itself cause the
+resulting document to be covered by the GNU General Public License. This exception does not
+however invalidate any other reasons why the document might be covered by the GNU General
+Public License. If you modify this font, you may extend this exception to your version of the
+font, but you are not obligated to do so. If you do not wish to do so, delete this exception
+statement from your version.
+
+Modified for Dovexa on 2026-11-29: name and vertical metrics changed; characters U+0401,
+U+042D, U+0437 and U+0451 repaired (tools/fonts/make_fonts.py in the Dovexa source code).
+FontForge sources of the original: tools/fonts/src/osifont.sfd in the Dovexa source code,
+copied from https://github.com/hikikomori82/osifont (commit 2e9aa86).

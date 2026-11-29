@@ -1,7 +1,7 @@
 name: dovexa
 description: "Dovexa: visor de archivos CAD, 3D, G-code y nubes de puntos."
 publish_to: 'none'
-version: 1.0.14+17
+version: 1.0.15+18
 
 environment:
   sdk: ^3.11.0
@@ -37,6 +37,14 @@ flutter:
   assets:
     - build/shaderbundles/dovexa.shaderbundle
     - assets/licenses/
+  # Letras libres para los textos de AutoCAD (tools/fonts/make_fonts.py).
+  fonts:
+    - family: dovexa_simplex
+      fonts:
+        - asset: assets/fonts/dovexa_simplex.ttf
+    - family: dovexa_osifont
+      fonts:
+        - asset: assets/fonts/dovexa_osifont.ttf
   shaders:
     - fx/edl.frag
 

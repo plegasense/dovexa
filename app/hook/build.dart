@@ -11,7 +11,8 @@ import 'laszip_sources.dart';
 
 /// Hook de compilación de Dovexa:
 ///  1. compila los shaders de Flutter GPU;
-///  2. compila el núcleo C++ (core/) enlazado con Open CASCADE para la plataforma de destino.
+///  2. compila el lector de DWG (LibreDWG, en C) como biblioteca aparte;
+///  3. compila el núcleo C++ (core/) enlazado con Open CASCADE para la plataforma de destino.
 void main(List<String> args) async {
   await build(args, (input, output) async {
     await buildShaderBundleJson(
@@ -23,6 +24,7 @@ void main(List<String> args) async {
     if (!input.config.buildCodeAssets) return;
     final code = input.config.code;
     final root = input.packageRoot.resolve('../').toFilePath();
+    await _buildDwg(input, output);
     final stub =
         code.targetOS == OS.iOS &&
         code.iOS.targetSdk == IOSSdk.iPhoneSimulator &&
@@ -78,7 +80,7 @@ void main(List<String> args) async {
       language: Language.cpp,
       std: 'c++17',
       defines: {'UNORDERED': null, 'HAVE_UNORDERED_MAP': '1', 'LASZIPDLL_EXPORTS': null},
-      flags: ['-Wno-deprecated-declarations', '-Wno-#pragma-messages', '-w'],
+      flags: ['-Wno-deprecated-declarations', '-Wno-#pragma-messages', '-w', ..._rutasNeutras(input)],
       libraries: [...libNames, if (code.targetOS == OS.android) ...['m', 'log']],
       libraryDirectories: ['$occt/lib'],
       cppLinkStdLib: code.targetOS == OS.android ? 'c++_static' : null,
@@ -97,6 +99,50 @@ void main(List<String> args) async {
       input.packageRoot.resolve('../core/include/dovexa.h'),
     ]);
   });
+}
+
+const _libredwgSources = [
+  'acds', 'bits', 'classes', 'codepages', 'common', 'decode', 'decode2', 'decode_r11', 'decode_r2007', //
+  'downconvert', 'dwg', 'dwg_api', 'dynapi', 'free', 'geom', 'hash', 'logging', 'mman', 'objects', 'print', //
+  'reedsolomon', 'version',
+];
+
+Future<void> _buildDwg(BuildInput input, BuildOutputBuilder output) async {
+  final android = input.config.code.targetOS == OS.android;
+  final sources = [
+    '../core/src/dovexa_dwg.c',
+    for (final f in _libredwgSources) '../third_party/libredwg/src/$f.c',
+  ];
+  final exports = input.packageRoot.resolve('../core/src/dovexa_dwg.map');
+  await CBuilder.library(
+    name: 'dovexa_dwg',
+    assetName: 'io/dwg_loader.dart',
+    sources: sources,
+    includes: ['../third_party/libredwg/include', '../third_party/libredwg/src'],
+    language: Language.c,
+    defines: {'HAVE_CONFIG_H': null},
+    // Solo se exporta dovexa_dwg_to_dxf; lo que no se usa de LibreDWG no se enlaza.
+    flags: [
+      '-w', '-ffunction-sections', '-fdata-sections', ..._rutasNeutras(input),
+      if (android) ...['-Wl,--gc-sections', '-Wl,--version-script=${exports.toFilePath()}'],
+      if (!android) ...['-Wl,-dead_strip', '-Wl,-exported_symbol,_dovexa_dwg_to_dxf'],
+    ],
+    optimizationLevel: OptimizationLevel.oS,
+    libraries: [if (android) 'm'],
+    dartBuildFiles: ['hook/build.dart'],
+  ).run(input: input, output: output, logger: Logger('dovexa_dwg'));
+  output.dependencies.addAll([exports, for (final s in sources) input.packageRoot.resolve(s)]);
+}
+
+/// Para que dentro de los binarios no queden rutas del equipo que compila.
+List<String> _rutasNeutras(BuildInput input) {
+  final root = input.packageRoot.resolve('../').toFilePath();
+  final cc = input.config.code.cCompiler?.compiler.toFilePath() ?? '';
+  final ndk = cc.indexOf('/toolchains/');
+  return [
+    '-ffile-prefix-map=$root=/dovexa/',
+    if (ndk > 0) '-ffile-prefix-map=${cc.substring(0, ndk)}=/ndk',
+  ];
 }
 
 String _occtInstall(String root, CodeConfig code) {

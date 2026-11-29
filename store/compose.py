@@ -101,7 +101,7 @@ def free_slide(out, tagline="Visor CAD y 3D", items=None, foot=("Los archivos de
     items = items or [("Gratis de verdad", "Sin suscripciones ni compras dentro de la app"),
                       ("Sin anuncios", "Nada que cierre ni que te interrumpa"),
                       ("Sin cuenta", "Abre y trabaja, sin registrarte"),
-                      ("Sin conexión", "No tiene permiso de Internet: tus archivos no salen del móvil")]
+                      ("Sin conexión", "Sin permiso de Internet: la app no envía nada por sí sola")]
     im = bg().convert("RGBA")
     d = ImageDraw.Draw(im)
     icon = Image.open("../app/assets/icon/icon_square.png").convert("RGB").resize((220, 220), Image.LANCZOS)

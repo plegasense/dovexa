@@ -1,20 +1,23 @@
 # Política de privacidad de Dovexa
 
-Última actualización: 20 de noviembre de 2026
+Última actualización: 29 de noviembre de 2026
 
 ## 1. Quién es el responsable
 Plegasense, desarrolladora de Dovexa.
 Contacto de privacidad: plegasense@gmail.com
 
 ## 2. Qué datos trata Dovexa
-Dovexa **no tiene cuentas de usuario, no se conecta a ningún servidor y no recoge datos personales**. La app ni siquiera tiene permiso de Internet: no puede enviar nada fuera del dispositivo.
+Dovexa **no tiene cuentas de usuario, no se conecta a ningún servidor y no recoge datos personales**. La app no tiene permiso de Internet y no envía nada por sí sola.
 
 Los archivos que abres (modelos 3D, dibujos, G-code, nubes de puntos…) se leen y se procesan **solo en tu dispositivo**. No los recibimos, no los subimos y no podemos verlos.
+
+Si pulsas compartir, la app entrega el archivo o la imagen que has creado a la aplicación que tú elijas (correo, mensajería, nube…). Ese envío lo inicias tú, no pasa por Plegasense y lo que ocurra después depende de la política de esa aplicación.
 
 ## 3. Qué guarda la app en tu dispositivo
 - La lista de archivos abiertos recientemente: nombre, ubicación y **una copia local de los últimos archivos abiertos** (hasta 12 archivos de 50 MB como máximo, con sus texturas o archivos asociados), para que puedas volver a abrirlos aunque el original ya no esté. Esa copia queda en el almacenamiento privado de la app y no sale del dispositivo.
 - Tus preferencias (idioma y sistema de unidades).
 - Una caché local de conversión de archivos CAD grandes, para abrirlos más rápido la próxima vez.
+- Copias temporales en la caché privada de la app: los archivos que te envían o compartes con Dovexa (se sustituyen al recibir otro), los que tú compartes desde ella (se sustituyen en el siguiente envío) y los que hay que convertir o descomprimir para abrirlos.
 - Los archivos que guardas tú mismo desde la app (por ejemplo, un DXF exportado), en la ubicación que elijas.
 
 Todo se borra al desinstalar la app, y la app no se incluye en copias de seguridad en la nube. La caché y la lista de recientes se pueden vaciar borrando los datos de la app en los ajustes del sistema.
@@ -35,21 +38,24 @@ Si Dovexa cambiase de modo que se tratasen datos (por ejemplo, si se añadiera u
 
 # Dovexa Privacy Policy (English)
 
-Last updated: November 20, 2026
+Last updated: November 29, 2026
 
 ## 1. Who is responsible
 Plegasense, developer of Dovexa.
 Privacy contact: plegasense@gmail.com
 
 ## 2. What data Dovexa processes
-Dovexa **has no user accounts, does not connect to any server and does not collect personal data**. The app does not even have the Internet permission: it cannot send anything off your device.
+Dovexa **has no user accounts, does not connect to any server and does not collect personal data**. The app does not have the Internet permission and sends nothing on its own.
 
 The files you open (3D models, drawings, G-code, point clouds…) are read and processed **only on your device**. We do not receive them, upload them or see them.
+
+If you tap share, the app hands the file or image you created to the app you choose (email, messaging, cloud storage…). You start that transfer, it does not go through Plegasense, and what happens next is governed by that app's policy.
 
 ## 3. What the app stores on your device
 - The list of recently opened files: name, location and **a local copy of the most recently opened files** (up to 12 files of 50 MB each, with their textures or companion files), so you can reopen them even if the original is gone. The copy stays in the app's private storage and never leaves your device.
 - Your preferences (language and unit system).
 - A local conversion cache for large CAD files, to open them faster next time.
+- Temporary copies in the app's private cache: files sent to or shared with Dovexa (replaced when another one arrives), files you share from it (replaced by the next share) and files that must be converted or unpacked to be opened.
 - Files you save yourself from the app (for example an exported DXF), in the location you choose.
 
 Everything is deleted when you uninstall the app, and the app is not included in cloud backups. The cache and the recent list can be cleared by clearing the app's data in the system settings.

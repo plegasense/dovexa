@@ -24,6 +24,7 @@ import 'pointcloud_loader.dart';
 import 'hpgl_parser.dart';
 import 'svg_loader.dart';
 import 'vrml_loader.dart';
+import 'dwg_loader.dart';
 import 'dxf_loader.dart';
 import 'gcode_loader.dart';
 import 'mesh_data.dart';
@@ -55,6 +56,7 @@ const kSupportedExtensions = {
   'igs',
   'brep',
   'dxf',
+  'dwg',
   'svg',
   'plt',
   'hpgl',
@@ -93,7 +95,6 @@ const kProprietary = {
   'catproduct': 'CATIA',
   'par': 'Solid Edge',
   'f3d': 'Autodesk Fusion',
-  'dwg': 'AutoCAD',
 };
 
 class UnsupportedFormat implements Exception {
@@ -103,9 +104,6 @@ class UnsupportedFormat implements Exception {
   @override
   String toString() => extension.isEmpty
       ? tr('No se reconoce el formato de este archivo.')
-      : extension == 'dwg'
-      ? '${tr('Los archivos .dwg son formato nativo de AutoCAD y todavía no se pueden abrir.')} '
-            '${tr('Guárdalo como DXF (Guardar como → DXF) y ábrelo aquí.')}'
       : software == null
       ? tr('Formato .{e} no soportado todavía.', {'e': extension})
       : '${tr('Los archivos .{e} son formato nativo de {s} y no se pueden abrir directamente.', {'e': extension, 's': software})} '
@@ -238,6 +236,7 @@ Scene _sceneFrom(SceneData d) {
   if (low.trimLeft().startsWith('ply\n')) return ('ply', {'ply'});
   if (head.contains('ISO-10303-21')) return ('step', {'step', 'stp', 'stpz'});
   if (head.startsWith('#VRML') || head.startsWith('#X3D')) return ('wrl', {'wrl', 'x3d', 'x3dv', 'wrz'});
+  if (RegExp(r'^AC10\d\d').hasMatch(head)) return ('dwg', {'dwg'});
   if (low.contains('<svg')) return ('svg', {'svg'});
   if (RegExp(r'^\s*0\s*\n\s*SECTION\s*\n').hasMatch(head)) return ('dxf', {'dxf'});
   if (low.trimLeft().startsWith('solid') && low.contains('facet')) return ('stl', {'stl'});
@@ -269,13 +268,14 @@ String _alias(String path, String ext) {
 }
 
 /// Abre cualquier archivo soportado y devuelve el documento adecuado.
-Future<Document> loadDocument(String path, {int? gcodePlate}) async {
+/// [sheet] es la presentación de un plano que se quiere ver (ver [parseDxfBytes]).
+Future<Document> loadDocument(String path, {int? gcodePlate, int? sheet}) async {
   final name0 = path.split('/').last;
   final ext0 = name0.contains('.') ? name0.split('.').last.toLowerCase() : '';
   if (ext0 != 'zip' && !name0.toLowerCase().endsWith('.gcode.3mf')) {
     final s = _sniff(path);
     if (s != null && !s.$2.contains(ext0)) {
-      return loadDocument(_alias(path, s.$1), gcodePlate: gcodePlate);
+      return loadDocument(_alias(path, s.$1), gcodePlate: gcodePlate, sheet: sheet);
     }
   }
   final name = path.split('/').last;
@@ -295,13 +295,15 @@ Future<Document> loadDocument(String path, {int? gcodePlate}) async {
         }
       }
     } catch (_) {}
-    return loadDocument(main, gcodePlate: gcodePlate);
+    return loadDocument(main, gcodePlate: gcodePlate, sheet: sheet);
   }
 
   // ---- Dibujos 2D
-  if (ext == 'dxf' || ext == 'svg' || kHpglExtensions.contains(ext)) {
+  if (ext == 'dxf' || ext == 'dwg' || ext == 'svg' || kHpglExtensions.contains(ext)) {
     final data = ext == 'dxf'
         ? await loadDxf(path)
+        : ext == 'dwg'
+        ? await loadDwg(path, sheet: sheet)
         : (ext == 'svg' ? await loadSvg(path) : await loadHpgl(path));
     final (lines, texts) = data.build();
     return DrawingDocument(
@@ -310,7 +312,18 @@ Future<Document> loadDocument(String path, {int? gcodePlate}) async {
       texts,
       data.insUnits,
       data.truncated,
-    )..info = data.info;
+    )
+      ..info = data.info
+      ..layers = data.planLayers
+      ..farObjects = data.farObjects
+      ..geometry = data.geometry
+      ..fills = data.fills
+      ..sheets = data.sheets
+      ..sheet = data.sheet
+      ..hasModel = data.hasModel
+      ..viewsUnclipped = data.viewsUnclipped
+      ..paperUnit = data.paperUnit
+      ..applyLayers();
   }
 
   // ---- Trayectorias

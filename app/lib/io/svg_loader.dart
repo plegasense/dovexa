@@ -1089,7 +1089,7 @@ DxfData _parseSvg(String path) {
           if (e.getAttribute('ry') == null) ry = rx;
         }
         if (rx <= 0 || ry <= 0) return;
-        final n = ((2 * math.pi * math.max(rx, ry) * tt.scale) / (tol * 30)).ceil().clamp(16, 360);
+        final n = ((2 * math.pi * math.max(rx, ry) * tt.scale) / (tol * 30)).ceil().clamp(24, 360);
         final pts = <double>[];
         for (var k = 0; k < n; k++) {
           final ang = 2 * math.pi * k / n;
@@ -1134,9 +1134,10 @@ DxfData _parseSvg(String path) {
           DrawingText(
             tt.x(x, y),
             -tt.y(x, y),
-            fs * tt.scale,
+            fs * tt.scale * 0.72,
             -math.atan2(tt.b, tt.a) * 180 / math.pi,
             content,
+            capHeight: true,
           ),
         );
       case 'image':
@@ -1199,7 +1200,7 @@ DxfData _pack(String name, Map<String, List<double>> perLayer, List<DrawingText>
     groups.add((n, off ~/ 6, l.length ~/ 6));
     off += l.length;
     // Los viajes en vacío (pluma arriba) no cuentan para el tamaño del dibujo.
-    if (isTravelLayerName(n) && names.length > 1) continue;
+    if (isTravelLayerName(n) && (names.length > 1 || texts.isNotEmpty)) continue;
     for (var k = 0; k < l.length; k += 6) {
       if (l[k] < mn[0]) mn[0] = l[k];
       if (l[k] > mx[0]) mx[0] = l[k];
@@ -1207,12 +1208,12 @@ DxfData _pack(String name, Map<String, List<double>> perLayer, List<DrawingText>
       if (l[k + 1] > mx[1]) mx[1] = l[k + 1];
     }
   }
-  // Los rótulos también ocupan sitio: ancho aproximado por carácter, girado con el texto.
+  // Los rótulos también ocupan sitio: ancho aproximado, según el anclaje y girado con el texto.
   for (final t in texts) {
-    final w = t.text.length * t.height * 0.75;
+    final h = t.emHeight, w = t.approxWidth, left = -w * t.alignX / 2;
     final r = t.rotation * math.pi / 180;
     final c = math.cos(r), s = math.sin(r);
-    for (final (u, v) in [(0.0, 0.0), (w, 0.0), (0.0, t.height), (w, t.height)]) {
+    for (final (u, v) in [(left, 0.0), (left + w, 0.0), (left, h), (left + w, h)]) {
       final px = t.x + u * c - v * s, py = t.y + u * s + v * c;
       mn[0] = math.min(mn[0], px);
       mn[1] = math.min(mn[1], py);

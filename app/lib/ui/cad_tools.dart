@@ -730,7 +730,7 @@ Future<void> showSectionSheet(BuildContext context, CadController c) {
               ),
             ),
             Slider(
-              semanticFormatterCallback: (v) => '${tr('Sección')} ${(v * 100).round()} %',
+              semanticFormatterCallback: (v) => '${tr('Sección')} ${pct((v * 100).round())}',
               value: c.sectionT,
               onChanged: (v) => c.setSection(c.sectionAxis, t: v),
             ),
@@ -1449,14 +1449,22 @@ class _CubePainter extends CustomPainter {
             text: tr(names[i].$1),
             style: TextStyle(
               color: DT.text.withValues(alpha: 0.9),
-              fontSize: L.lang == 'hi' ? 9 : (tr(names[i].$1).length > 5 ? 6.2 : 7.5),
+              fontSize: L.lang == 'hi' ? 9 : 7.5,
               fontWeight: FontWeight.w700,
               letterSpacing: L.lang == 'hi' ? 0 : 0.4,
             ),
           ),
           textDirection: TextDirection.ltr,
         )..layout();
-        tp.paint(canvas, Offset(cx / 4 - tp.width / 2, cy / 4 - tp.height / 2));
+        // El nombre se encoge hasta caber en la cara; si quedaría ilegible, no se pinta.
+        final xs = [for (final p in pts) p.dx]..sort();
+        final fit = math.min(1.0, (xs.last - xs.first - 2) / tp.width);
+        if (fit < 0.7) continue;
+        canvas.save();
+        canvas.translate(cx / 4, cy / 4);
+        canvas.scale(fit);
+        tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+        canvas.restore();
       }
     }
   }

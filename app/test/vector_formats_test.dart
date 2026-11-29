@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dovexa/io/dxf_loader.dart';
 import 'package:dovexa/io/hpgl_parser.dart';
 import 'package:dovexa/io/svg_loader.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,6 +55,24 @@ void main() {
     test('XML roto da error limpio', () {
       expect(() => parseSvg(tmp('f.svg', '<svg><path').path), throwsFormatException);
       expect(() => parseSvg(tmp('g.svg', '<html/>').path), throwsFormatException);
+    });
+  });
+
+  group('rótulos', () {
+    test('el encuadre de SVG sigue el ancho real del texto', () {
+      DxfData svg(String s) => parseSvg(tmp(
+        't.svg',
+        '<svg xmlns="http://www.w3.org/2000/svg" width="200mm" height="100mm" viewBox="0 0 200 100">'
+        '<text x="100" y="50" font-size="10">$s</text></svg>',
+      ).path);
+      final narrow = svg('il.,il.,il'), wide = svg('MWMWMWMWMW');
+      expect(narrow.max[0] - narrow.min[0], closeTo(30, 0.1));
+      expect(wide.max[0] - wide.min[0], closeTo(83, 0.1));
+    });
+
+    test('un HPGL de solo rótulos no se encuadra por los viajes ocultos', () {
+      final d = parseHpgl(tmp('r.hpgl', 'IN;PU;PA10,300;LBMWMW\x03;PA4000,300;').path);
+      expect(d.max[0] - d.min[0], closeTo(4 * 0.83 * 2.69, 0.1));
     });
   });
 

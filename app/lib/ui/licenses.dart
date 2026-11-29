@@ -7,7 +7,7 @@ import '../l10n/l10n.dart';
 
 /// Dirección pública del código fuente de Dovexa (obligatoria por la GPL-3.0).
 /// Debe coincidir con `version:` de pubspec.yaml.
-const String kAppVersion = '1.0.14 (17)';
+const String kAppVersion = '1.0.15 (18)';
 const String kSourceUrl = 'https://github.com/plegasense/dovexa';
 
 /// Registra las licencias de los componentes nativos, que Flutter no detecta
@@ -31,6 +31,10 @@ void registerNativeLicenses() {
     yield LicenseEntryWithLineBreaks(
         [tr('LASzip (codificador aritmético)')],
         await t('LASZIP_ARITHMETIC_BSD.txt'));
+    yield LicenseEntryWithLineBreaks(
+        const ['GNU LibreDWG'], await t('LIBREDWG_COPYING.txt'));
+    yield LicenseEntryWithLineBreaks(
+        const ['Dovexa Simplex', 'Dovexa Osifont'], await t('FONTS.txt'));
   });
 }
 
@@ -38,6 +42,9 @@ void showDovexaLicenses(BuildContext context) {
   showLicensePage(
     context: context,
     applicationName: 'Dovexa',
-    applicationLegalese: '© 2026 Plegasense · GPL-3.0\n$kSourceUrl',
+    applicationLegalese: '© 2026 Plegasense · GPL-3.0\n$kSourceUrl\n\n'
+        '${tr('Software libre sin ninguna garantía. Puedes redistribuirlo y modificarlo según la GPL-3.0; su texto está en la entrada «Dovexa» de esta lista.')}\n\n'
+        '${tr('DWG es el formato de archivo nativo del software AutoCAD, de Autodesk.')} '
+        '${tr('Autodesk, AutoCAD y DWG son marcas de Autodesk, Inc. Dovexa no está afiliada a Autodesk ni a los demás titulares de las marcas que menciona, ni cuenta con su patrocinio.')}',
   );
 }

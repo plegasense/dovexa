@@ -23,7 +23,7 @@ class DrawingController extends ChangeNotifier {
     unit = u ?? LengthUnit.mm;
     included = {
       for (final g in doc.lines.groups)
-        if (isCutLayer(g.name)) g.name,
+        if (g.vertexCount > 0 && isCutLayer(g.name)) g.name,
     };
   }
   final DrawingDocument doc;
@@ -65,6 +65,8 @@ class DrawingController extends ChangeNotifier {
 
   /// Unidad con la que se muestran las medidas: la del archivo; en imperial, las métricas pasan a pulgadas.
   LengthUnit get displayUnit => Units.forFile(unit);
+
+  bool get unitFromFile => _unitOfIns(doc.insUnits) != null;
 
   /// Problemas, incluida la unidad dudosa.
   List<DrawingProblem> get problems => [
@@ -281,7 +283,7 @@ Future<void> showCutSheet(BuildContext context, DrawingController c) {
                   const SizedBox(width: 8),
                   _metric(
                     tr('Rendimiento de chapa'),
-                    '${yieldPct.toStringAsFixed(1).ldec} %',
+                    pct(yieldPct.toStringAsFixed(1).ldec),
                   ),
                 ],
               ),
@@ -341,39 +343,7 @@ Future<void> showCutSheet(BuildContext context, DrawingController c) {
                   ),
                 ),
               const SizedBox(height: 8),
-              Text(
-                tr('LOS NÚMEROS DEL ARCHIVO ESTÁN EN'),
-                style: TextStyle(
-                  fontSize: 11,
-                  letterSpacing: kCapsSpacing,
-                  color: DT.muted,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final u in c.doc.insUnits == 100
-                      ? [
-                          LengthUnit.px96,
-                          LengthUnit.pt72,
-                          LengthUnit.mm,
-                          LengthUnit.inch,
-                        ]
-                      : [
-                          LengthUnit.mm,
-                          LengthUnit.cm,
-                          LengthUnit.m,
-                          LengthUnit.inch,
-                        ])
-                    ChoiceChip(
-                      label: Text(u.name),
-                      selected: c.unit.symbol == u.symbol,
-                      onSelected: (_) => c.setUnit(u),
-                    ),
-                ],
-              ),
+              ..._unitChoice(c),
               const SizedBox(height: 10),
               Align(
                 alignment: Alignment.centerRight,
@@ -399,6 +369,46 @@ Future<void> showCutSheet(BuildContext context, DrawingController c) {
     ),
   );
 }
+
+List<Widget> _unitChoice(DrawingController c) => [
+  Text(
+    tr('LOS NÚMEROS DEL ARCHIVO ESTÁN EN'),
+    style: TextStyle(
+      fontSize: 11,
+      letterSpacing: kCapsSpacing,
+      color: DT.muted,
+      fontWeight: FontWeight.w600,
+    ),
+  ),
+  const SizedBox(height: 6),
+  Wrap(
+    spacing: 8,
+    children: [
+      for (final u in c.doc.insUnits == 100
+          ? [LengthUnit.px96, LengthUnit.pt72, LengthUnit.mm, LengthUnit.inch]
+          : [LengthUnit.mm, LengthUnit.cm, LengthUnit.m, LengthUnit.inch])
+        ChoiceChip(
+          label: Text(u.name),
+          // En un plano sin unidad no se marca ninguna hasta que se elija.
+          selected: (c.unitDeclared || !c.doc.isPlan) && c.unit.symbol == u.symbol,
+          onSelected: (_) => c.setUnit(u),
+        ),
+    ],
+  ),
+];
+
+/// Elegir la unidad de un plano que no la indica.
+Future<void> showUnitSheet(BuildContext context, DrawingController c) => _sheet(
+  context,
+  ListenableBuilder(
+    listenable: c,
+    builder: (ctx, _) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [_title(tr('Unidades')), ..._unitChoice(c)],
+    ),
+  ),
+);
 
 /// Revisión del archivo antes de cortar.
 Future<void> showReviewSheet(

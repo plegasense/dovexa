@@ -9,7 +9,7 @@ import 'settings_sheet.dart';
 import 'theme.dart';
 import '../l10n/l10n.dart';
 
-const _drawingExts = {'dxf', 'svg', 'plt', 'hpgl', 'hgl', 'hpg'};
+const _drawingExts = {'dxf', 'dwg', 'svg', 'plt', 'hpgl', 'hgl', 'hpg'};
 const _cloudExts = {'xyz', 'pts', 'pcd'};
 const _pathExts = {'gcode', 'bgcode', 'nc', 'ngc', 'tap', 'gco', 'gc', 'cnc'};
 
@@ -38,7 +38,7 @@ List<(String, IconData, String)> get _formatGroups => [
     Icons.view_in_ar_outlined,
     'STEP · STP · STPZ · IGES · BREP · STL · 3MF · OBJ · PLY · glTF · GLB · VRML · X3D',
   ),
-  (tr('Planos y dibujos'), Icons.architecture, 'DXF · SVG · HPGL · PLT'),
+  (tr('Planos y dibujos'), Icons.architecture, 'DWG · DXF · SVG · HPGL · PLT'),
   (
     tr('Fabricación'),
     Icons.route_outlined,

@@ -346,7 +346,8 @@ DrawingAnalysis analyzeDrawing(
   // --- 4) Estadísticas por capa.
   final layers = <String, LayerStats>{};
   for (final g in groups) {
-    layers[g.name] = LayerStats(g.name);
+    // Las capas que solo tienen textos no tienen nada que cortar.
+    if (g.vertexCount > 0) layers[g.name] = LayerStats(g.name);
   }
   for (final c in contours) {
     final name = groups.isEmpty ? '' : groups[c.group].name;

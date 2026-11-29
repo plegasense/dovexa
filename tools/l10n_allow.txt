@@ -37,3 +37,10 @@ ui/threemf_tools.dart|Perímetros
 ui/threemf_tools.dart|Posición de la costura
 ui/threemf_tools.dart|Volumen negativo (vacía)
 ui/stl_tools.dart|ESPESOR ${…} ms · ${…} caras · mín ${…} mm
+# model/text_search: tablas de letras con acento para buscar sin acentos (no son textos)
+model/text_search.dart|áàâäãåāăą
+model/text_search.dart|éèêëēĕėęě
+model/text_search.dart|íìîïĩīĭįı
+model/text_search.dart|ñńņň
+model/text_search.dart|óòôöõøōŏő⌀
+model/text_search.dart|úùûüũūŭůűų

@@ -17,6 +17,9 @@ class OrbitCamera extends ChangeNotifier {
   bool ortho = false; // proyección ortogonal (dibujos 2D)
   bool orbitEnabled = true;
 
+  /// Límites del zoom, en radios de la escena (un plano deja acercar y alejar mucho más).
+  (double, double) zoomRange = (0.02, 60);
+
   /// Fuerza un repintado (p. ej. tras cambiar colores).
   void touch() => notifyListeners();
 
@@ -33,6 +36,23 @@ class OrbitCamera extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Un plano visto desde arriba llena la vista: se ajusta a su ancho y su alto,
+  /// no a la esfera que lo envuelve (que en apaisado lo dejaba en menos de media pantalla).
+  /// [top]: parte del alto que tapa la cabecera; el plano queda debajo.
+  void fitPlane(Bounds b, {double top = 0}) {
+    fit(b);
+    final asp = aspect.isFinite && aspect > 0 ? aspect : 0.5;
+    // Con la vista girada, lo ancho del plano ocupa en parte el alto de la pantalla.
+    final co = math.cos(yaw + math.pi / 2).abs(), si = math.sin(yaw + math.pi / 2).abs();
+    final cover = top.clamp(0.0, 0.4);
+    final tall = (b.size[0] * si + b.size[1] * co) * (cover > 0 ? 1 / (0.93 - cover) : 1.4);
+    final half = math.max(tall, (b.size[0] * co + b.size[1] * si) * 1.4 / asp) / 2;
+    if (half <= 0) return;
+    distance = half / math.tan(fovY / 2);
+    if (cover > 0) target += _upVec() * ((cover - 0.03) * half);
+    notifyListeners();
+  }
+
   void orbit(double dx, double dy) {
     if (!orbitEnabled) return;
     yaw -= dx * 0.008;
@@ -41,7 +61,7 @@ class OrbitCamera extends ChangeNotifier {
   }
 
   void zoom(double factor) {
-    distance = (distance / factor).clamp(sceneRadius * 0.02, sceneRadius * 60);
+    distance = (distance / factor).clamp(sceneRadius * zoomRange.$1, sceneRadius * zoomRange.$2);
     notifyListeners();
   }
 
@@ -50,6 +70,16 @@ class OrbitCamera extends ChangeNotifier {
     final right = _right();
     final up = _upVec();
     target += right * (-dx * scale) + up * (dy * scale);
+    notifyListeners();
+  }
+
+  /// Hace [change] (zoom o giro) sin que se mueva lo que hay en el punto ([x], [y]) de una vista [width] × [height].
+  void keepingStill(double x, double y, double width, double height, VoidCallback change) {
+    final dx = x - width * (0.5 + ndcShiftX / 2), dy = y - height / 2;
+    vm.Vector3 offset() => (_right() * dx - _upVec() * dy) * (2 * distance * math.tan(fovY / 2) / height);
+    final before = offset();
+    change();
+    target += before - offset();
     notifyListeners();
   }
 

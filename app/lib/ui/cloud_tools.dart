@@ -94,7 +94,7 @@ class CloudController extends ChangeNotifier {
       if (horiz > 1e-9)
         (
           tr('Pendiente'),
-          '${fmtNum(dz / horiz * 100, d: 1)} % · ${fmtNum(math.atan2(dz.abs(), horiz) * 180 / math.pi, d: 1)}°',
+          '${pct(fmtNum(dz / horiz * 100, d: 1))} · ${fmtNum(math.atan2(dz.abs(), horiz) * 180 / math.pi, d: 1)}°',
         ),
     ];
   }
@@ -356,7 +356,7 @@ Future<void> showCloudViewSheet(BuildContext context, CloudController ctl) {
                 Expanded(
                   child: Slider(
                     semanticFormatterCallback: (v) =>
-                        '${tr('TAMAÑO DE PUNTO')} ${v.toStringAsFixed(v.abs() >= 10 ? 0 : 1)}',
+                        '${tr('TAMAÑO DE PUNTO')} ${v.toStringAsFixed(v.abs() >= 10 ? 0 : 1).ldec}',
                     value: c.effectiveSize.clamp(1.0, 10.0),
                     min: 1,
                     max: 10,
@@ -393,7 +393,7 @@ Future<void> showCloudViewSheet(BuildContext context, CloudController ctl) {
             c.edl
                 ? Slider(
                     semanticFormatterCallback: (v) =>
-                        '${tr('Intensidad')} ${v.toStringAsFixed(v.abs() >= 10 ? 0 : 1)}',
+                        '${tr('Intensidad')} ${v.toStringAsFixed(v.abs() >= 10 ? 0 : 1).ldec}',
                     value: c.edlStrength,
                     min: 0.2,
                     max: 3,

@@ -457,7 +457,7 @@ class GcodeInfoPanel extends StatelessWidget {
             tr('Tamaño'),
             Units.dimsPlain(size),
           ),
-          _row(tr('Capas'), Units.fmt(t.layerCount.toDouble(), d: 0)),
+          _row(tr('Capas impresas'), Units.fmt(t.layerCount.toDouble(), d: 0)),
           if (s.retractions > 0) _row(tr('Retracciones'), Units.fmt(s.retractions.toDouble(), d: 0)),
           if (s.filaments.isNotEmpty) ...[
             _section(multi ? tr('MATERIALES') : tr('MATERIAL')),
@@ -503,7 +503,7 @@ class GcodeInfoPanel extends StatelessWidget {
             if (s.infill != null) _row(tr('Relleno'), s.infill!),
             if (s.supports != null) _row(tr('Soportes'), s.supports! ? tr('Sí') : tr('No')),
             if (s.fanPercent != null)
-              _row(tr('Ventilador máx.'), '${s.fanPercent} %'),
+              _row(tr('Ventilador máx.'), pct(s.fanPercent!)),
             for (final (k, v) in s.extras) _row(k, v),
           ],
           ...() {
@@ -695,7 +695,7 @@ class CncCard extends StatelessWidget {
               ),
               Expanded(
                 child: Slider(
-                  semanticFormatterCallback: (v) => '${(v * 100).round()} %',
+                  semanticFormatterCallback: (v) => pct((v * 100).round()),
                   value: progress,
                   onChanged: onProgress,
                 ),
@@ -715,7 +715,7 @@ class CncCard extends StatelessWidget {
                   padding: const EdgeInsets.only(right: 8),
                   child: FilterChip(
                     avatar: const Icon(Icons.view_in_ar_outlined, size: 18),
-                    label: Text(tr('Material')),
+                    label: Text(tr('Material en bruto')),
                     selected: stock,
                     onSelected: (_) => onStock(),
                     selectedColor: DT.mint.withValues(alpha: 0.2),
@@ -783,11 +783,10 @@ class CncInfoPanel extends StatelessWidget {
   Future<void> _editDiameter(BuildContext context, int tool) async {
     final imperial = Units.isImperial;
     final ctl = TextEditingController(
-      text: imperial
-          ? (sim.diameterOf(tool) / kMmPerInch).toStringAsFixed(4).replaceFirst(RegExp(r'\.?0+$'), '')
-          : sim
-                .diameterOf(tool)
-                .toStringAsFixed(sim.diameterOf(tool) % 1 == 0 ? 0 : 2),
+      text: (imperial
+              ? (sim.diameterOf(tool) / kMmPerInch).toStringAsFixed(4).replaceFirst(RegExp(r'\.?0+$'), '')
+              : sim.diameterOf(tool).toStringAsFixed(sim.diameterOf(tool) % 1 == 0 ? 0 : 2))
+          .ldec,
     );
     final v = await showDialog<double>(
       context: context,
@@ -1103,5 +1102,5 @@ class _ThumbViewState extends State<ThumbView> {
 /// Porcentaje del tiempo; «<1 %» si es poco pero no cero (así ambas listas coinciden).
 String _pct(num part, num total) {
   final p = (part * 100 / total).round();
-  return p < 1 ? '<1 %' : '$p %';
+  return p < 1 ? '<${pct(1)}' : pct(p);
 }

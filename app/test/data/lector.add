@@ -1,0 +1,27 @@
+layer "Defpoints"
+layer "QADSK_CONSTRAINTS"
+layer "COTAS"
+block "USADO"
+line (0 0 0) (40 0 0)
+line.layer = "0"
+endblk
+block "SIN_USO"
+ray (0 0 0) (1 0 0)
+ray.layer = "0"
+endblk
+line (0 0 0) (1000 0 0)
+insert (100 100 0) "USADO" 1 1 1 0
+point (5 5 0)
+point.layer = "Defpoints"
+point (6 6 0)
+ray (0 500 0) (1 500 0)
+dimension_linear (0 0 0) (480 0 0) (240 -50 0) 0
+dimlin.layer = "COTAS"
+dimension_linear (0 200 0) (480 200 0) (240 150 0) 0
+dimlin.layer = "QADSK_CONSTRAINTS"
+mtext (700 400 0) 100 "nota"
+mtext.text_height = 20
+leader 3 ((200 200 0) (400 400 0) (700 400 0))) mtext 0
+leader.arrowhead_on = 1
+leader.dimasz = 30
+circle (500 500 0) 100

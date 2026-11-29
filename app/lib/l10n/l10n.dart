@@ -100,7 +100,16 @@ double get kCapsSpacing => (L.lang == 'th' || L.lang == 'hi') ? 0 : 1.6;
 extension LocalNumber on String {
   /// Pasa un número escrito con punto decimal a la convención del idioma.
   String get ldec => L.decimal == '.' ? this : replaceAll('.', L.decimal);
+
+  /// Primera letra en minúscula, para meter un texto a mitad de frase.
+  String get lowerFirst => isEmpty ? this : this[0].toLowerCase() + substring(1);
+
+  /// Como [lowerFirst], pero en alemán los nombres conservan la mayúscula.
+  String get midNoun => L.lang == 'de' ? this : lowerFirst;
 }
+
+/// «50 %» o «50%», según el idioma.
+String pct(Object n) => const {'en', 'ja', 'ko', 'tw', 'zh'}.contains(L.lang) ? '$n%' : '$n %';
 
 /// Separador de miles del idioma.
 String get kThousands => L.thousands;

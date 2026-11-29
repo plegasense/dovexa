@@ -79,3 +79,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // FileProvider, para compartir (ya venía con Flutter).
+    implementation("androidx.core:core:1.18.0")
+}

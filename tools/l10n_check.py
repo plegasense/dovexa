@@ -17,7 +17,7 @@ WORDS = re.compile(r'\b(de|la|el|los|las|con|sin|para|por|se|que|una?|del|al|en|
 ESC = {'n': '\n', 't': '\t', 'r': '\r', "'": "'", '"': '"', '\\': '\\', '$': '$'}
 
 
-def parse_string(src, i):
+def parse_string(src, i, inner=None):
     """src[i] es el inicio de un literal Dart. Devuelve (fin, contenido, interpolado)."""
     raw = False
     if src[i] == 'r' and i + 1 < len(src) and src[i + 1] in '\'"':
@@ -52,6 +52,8 @@ def parse_string(src, i):
                     elif src[k] == '}':
                         depth -= 1
                     k += 1
+                if inner is not None:
+                    inner.append((j + 2, k - 1))
                 out.append('${…}')
                 j = k
                 continue
@@ -80,8 +82,9 @@ def tokens(src):
             i = n if i < 0 else i + 2
             continue
         if c in '\'"' or (c == 'r' and i + 1 < n and src[i + 1] in '\'"' and (i == 0 or not (src[i - 1].isalnum() or src[i - 1] == '_'))):
-            e, val, interp = parse_string(src, i)
-            yield i, 'str', (val, interp)
+            inner = []
+            e, val, interp = parse_string(src, i, inner)
+            yield i, 'str', (val, interp, inner)
             i = e
             continue
         if c.isalpha() or c == '_':
@@ -103,6 +106,15 @@ def line_of(src, pos):
 def scan_file(path):
     src = open(path, encoding='utf-8').read()
     toks = list(tokens(src))
+    # El código dentro de ${…} también cuenta: ahí puede haber un tr() o un literal.
+    for _, kind, v in toks:  # la lista crece mientras se recorre
+        if kind == 'str':
+            for a, b in v[2]:
+                toks.append((a, 'p', ';'))
+                for p, kd, val in tokens(src[a:b]):
+                    if kd == 'str':
+                        val = (val[0], val[1], [(a + x, a + y) for x, y in val[2]])
+                    toks.append((a + p, kd, val))
     calls, strings = [], []
     consumed = set()
     k = 0
@@ -126,7 +138,7 @@ def scan_file(path):
     return calls, [(ln, s) for ln, s, idx in strings if idx not in consumed], src
 
 
-def load_en(prefix='en'):
+def load_en(prefix='en', dups=None):
     en = {}
     d = os.path.join(LIB, 'l10n')
     for f in sorted(os.listdir(d)):
@@ -145,6 +157,8 @@ def load_en(prefix='en'):
                     while m < len(toks) and toks[m][1] == 'str':
                         val += toks[m][2][0]
                         m += 1
+                    if dups is not None and key in en:
+                        dups.append(key)
                     en[key] = val
                     k = m
                     continue
@@ -162,10 +176,17 @@ def looks_spanish(s):
     return len(WORDS.findall(s)) >= 2 and ' ' in s
 
 
+def duplicates(code, keys):
+    for k in keys:
+        print(f'{code}: clave repetida (solo cuenta una): {k!r}')
+    return len(keys)
+
+
 def check_lang(code):
     en = load_en()
-    tr_ = load_en('lang_' + code)
-    bad = 0
+    dups = []
+    tr_ = load_en('lang_' + code, dups)
+    bad = duplicates(code, dups)
     for k in en:
         if k not in tr_ or not tr_[k].strip():
             print(f'{code}: falta {k!r}')
@@ -196,8 +217,9 @@ def main():
     ap = os.path.join(ROOT, 'tools', 'l10n_allow.txt')
     if os.path.exists(ap):
         allow = {l.rstrip('\n') for l in open(ap, encoding='utf-8') if l.strip() and not l.startswith('#')}
-    en = load_en()
-    bad = 0
+    dups = []
+    en = load_en(dups=dups)
+    bad = duplicates('en', dups)
     used = set()
     for f in sorted(files):
         rel = os.path.relpath(f, LIB)

@@ -43,6 +43,16 @@
                 <data android:mimeType="*/*"/>
             </intent-filter>
         </activity>
+        <!-- Entrega a otra app el archivo que se comparte, y solo ese. -->
+        <provider
+            android:name=".SalidaProvider"
+            android:authorities="${applicationId}.salida"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/salida" />
+        </provider>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

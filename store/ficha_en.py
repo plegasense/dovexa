@@ -1,13 +1,13 @@
 # Single source of the English Play listing. Run to validate lengths.
 TITLE = "Dovexa: CAD, STEP & 3D Viewer"
-SHORT = "Free CAD & 3D viewer, no ads: STEP, DXF, STL & G-code, works offline"
-LONG = """Dovexa opens the engineering and manufacturing files that land on your phone and helps you understand them, not just look at them. It is completely free: no ads, no account, no subscriptions and no purchases. It works offline and has no Internet permission: your files never leave your phone.
+SHORT = "CAD & 3D viewer: STEP, DXF, STL & G-code, works fully offline"
+LONG = """Dovexa opens the engineering and manufacturing files that land on your phone and helps you understand them, not just look at them. It is completely free: no ads, no account, no subscriptions and no purchases. It works offline and has no Internet permission: the app sends nothing on its own, and your files only leave your phone if you share them.
 
 Metric and imperial units: see sizes in mm or inches.
 
 OPEN WHAT YOU GET SENT
 • CAD: STEP, IGES and STPZ, with full assemblies, colours and part names.
-• 2D drawings: DXF, SVG and HPGL plotter files.
+• 2D drawings: DWG, DXF, SVG and HPGL plotter files.
 • 3D printing: STL, 3MF, OBJ, PLY, glTF/GLB and G-code, including Prusa's binary bgcode.
 • Milling and CNC: G-code with tools, canned cycles and stock simulation.
 • 3D scans: LAS, LAZ, COPC, E57, PCD, PTS and XYZ point clouds.
@@ -15,10 +15,11 @@ OPEN WHAT YOU GET SENT
 • ZIP packages with a model and its textures, and Open CASCADE BREP parts.
 
 SUPPORTED EXTENSIONS
-.step .stp .stpz .iges .igs .brep · .dxf .svg .plt .hpgl .hgl .hpg · .stl .3mf .obj .ply .gltf .glb .wrl .wrz .x3d .x3dv · .gcode .gco .gc .nc .ngc .tap .cnc .bgcode · .las .laz .e57 .pcd .pts .xyz · .zip
+.step .stp .stpz .iges .igs .brep · .dwg .dxf .svg .plt .hpgl .hgl .hpg · .stl .3mf .obj .ply .gltf .glb .wrl .wrz .x3d .x3dv · .gcode .gco .gc .nc .ngc .tap .cnc .bgcode · .las .laz .e57 .pcd .pts .xyz · .zip
 
 WHAT MATTERS FOR EACH FORMAT
 • STEP assemblies: part tree, search by name, parts list with counts, isolate, hide and dim, exploded view, the file's dimensions and tolerances (PMI), hole detection.
+• DWG drawings (saved in R2.6 to 2018 format): layers, layouts, measurements, text search, and sharing as an image, a PDF or a DXF with lines, arcs and text.
 • DXF: layers, units, measurements and cutting data (length, pierces, open contours, sheet yield). Save a DXF with only the layers you choose.
 • 3D-printer G-code: layers, estimated time and filament, retractions, travel moves, real extrusion width and bed volume.
 • CNC G-code: tools, feed rates, rapid plunges, work offsets and a simulation of the remaining stock.
@@ -39,10 +40,14 @@ PRIVATE AND HONEST
 • If a file opens with limitations or is damaged, Dovexa tells you instead of failing silently.
 
 WHAT IT IS NOT
-Dovexa is a viewer: it does not edit or model. It does not open DWG or the native formats of each program; export from there to STEP, DXF or STL. Very large assemblies can take a few seconds to open the first time.
+Dovexa is a viewer: it does not edit or model. In DWG drawings, images and underlays, 3D objects and some less common items are not drawn, and AutoCAD fonts are replaced with similar ones. It does not open the own project formats of other CAD programs; export from them to STEP, DXF or STL. Very large assemblies can take a few seconds to open the first time.
 
 Screenshots use public sample files.
-Credits: Autzen (Hobu/PDAL, CC BY 4.0, github.com/PDAL/data) · 3DBenchy (CreativeTools, CC0) · CC BY 4.0: creativecommons.org/licenses/by/4.0/."""
+Credits: Autzen (Hobu/PDAL, CC BY 4.0, github.com/PDAL/data) · 3DBenchy (CreativeTools, CC0) · CC BY 4.0: creativecommons.org/licenses/by/4.0/.
+
+Free software (GPL-3.0). Source code: https://github.com/plegasense/dovexa
+
+DWG is the native file format for AutoCAD software from Autodesk. Autodesk, AutoCAD and DWG are trademarks of Autodesk, Inc. Dovexa is not affiliated with or sponsored by Autodesk or the owners of the other trademarks mentioned."""
 if __name__ == "__main__":
     print(len(TITLE), len(SHORT), len(LONG))
     assert len(TITLE) <= 30 and len(SHORT) <= 80 and len(LONG) <= 4000

@@ -248,15 +248,15 @@ Shape _classify(Float64List pts, int group, bool closed, double extent) {
             break;
           }
         }
-        // Un polígono con pocos vértices (un rectángulo, un hexágono) también cabe en un círculo;
-        // un arco teselado avanza en pasos angulares pequeños.
+        // Un polígono regular también cabe en un círculo; una curva teselada avanza en pasos de 15° como
+        // mucho (24 por vuelta), así que un polígono de hasta 23 lados sigue siendo un polígono.
         if (ok) {
           var prevA = math.atan2(pts[1] - uy, pts[0] - ux);
           for (var i = 1; i < n && ok; i++) {
             final cur = math.atan2(pts[i * 2 + 1] - uy, pts[i * 2] - ux);
             var dlt = (cur - prevA).abs();
             if (dlt > math.pi) dlt = 2 * math.pi - dlt;
-            if (dlt > 40 * math.pi / 180) ok = false;
+            if (dlt > 15.5 * math.pi / 180) ok = false;
             prevA = cur;
           }
         }
