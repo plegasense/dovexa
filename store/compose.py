@@ -1,10 +1,11 @@
 """Compone las capturas de la ficha de Play (1080x1920) a partir de capturas reales de la app."""
-import sys, json
+import re, sys, json
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 FONT = "../branding/fonts/Roboto-Medium.ttf"
 INK, MINT, ORANGE = (13, 27, 30), (94, 234, 212), (251, 146, 60)
 W, H = 1080, 1920
+CROP = (0, 66, 1080, 2335)  # sin la barra de estado ni la de gestos: la interfaz entera
 
 FONT_SPEC = (FONT, 0)
 CJK = "../branding/fonts/noto/NotoSansCJK-Regular.ttc"
@@ -42,14 +43,26 @@ def bg():
     return im
 
 def wrap(d, text, f, maxw):
-    sep = " " if " " in text else ""
-    words, lines, cur = (text.split() if sep else list(text)), [], ""
-    for w in words:
-        t = (cur + sep + w).strip() if sep else cur + w
-        if d.textlength(t, font=f) <= maxw or not cur: cur = t
-        else: lines.append(cur); cur = w
-    lines.append(cur)
-    return lines
+    """Parte en líneas lo más igualadas posible; un "\\n" en el texto fuerza el salto."""
+    out = []
+    for part in text.split("\n"):
+        # japonés y chino parten por carácter (sin romper palabras latinas ni empezar línea con puntuación)
+        if re.search("[\u3040-\u30ff\u4e00-\u9fff]", part):
+            words, sep = re.findall("(?:[A-Za-z0-9]+|.)[、。，．）]*", part), ""
+        else:
+            words, sep = (part.split(), " ") if " " in part else (list(part), "")
+        def greedy(limit):
+            lines, cur = [], ""
+            for w in words:
+                t = cur + sep + w if cur else w
+                if d.textlength(t, font=f) <= limit or not cur: cur = t
+                else: lines.append(cur); cur = w
+            return [ln.strip() for ln in lines + [cur]]
+        lines, limit = greedy(maxw), maxw - 10
+        while len(lines) > 1 and limit > maxw / 3 and len(greedy(limit)) == len(greedy(maxw)):
+            lines, limit = greedy(limit), limit - 10
+        out += lines
+    return out
 
 def phone(shot, scale=0.78, crop=None):
     s = Image.open(shot).convert("RGB")
@@ -66,7 +79,7 @@ def phone(shot, scale=0.78, crop=None):
     frame.paste(s, (pad, pad), m)
     return frame
 
-def slide(out, shot, tag, title, sub, scale=0.74, crop=(0, 96, 1080, 2030), top=None):
+def slide(out, shot, tag, title, sub, scale=0.74, crop=CROP, top=None):
     im = bg().convert("RGBA")
     d = ImageDraw.Draw(im)
     x0 = 72
@@ -80,11 +93,13 @@ def slide(out, shot, tag, title, sub, scale=0.74, crop=(0, 96, 1080, 2030), top=
     y = 200
     for ln in wrap(d, title, f_t, W - 2 * x0):
         d.text((x0, y), ln, font=f_t, fill=(255, 255, 255)); y += 90
-    y += 10
+    y += 30 if _CT or FONT_SPEC[0] == CJK else 18
     for ln in wrap(d, sub, f_s, W - 2 * x0):
         d.text((x0, y), ln, font=f_s, fill=(168, 196, 202)); y += 54
+    py = top if top else y + 40
+    scale = min(scale, (H - py - 40 - 28) / (crop[3] - crop[1]))  # el teléfono cabe entero
     ph = phone(shot, scale, crop)
-    px, py = (W - ph.width) // 2, (top if top else y + 50)
+    px = (W - ph.width) // 2
     glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ImageDraw.Draw(glow).rounded_rectangle((px - 10, py - 10, px + ph.width + 10, py + ph.height), 100, fill=(94, 234, 212, 55))
     im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(40)))
@@ -95,7 +110,7 @@ def slide(out, shot, tag, title, sub, scale=0.74, crop=(0, 96, 1080, 2030), top=
 if __name__ == "__main__":
     spec = json.load(open(sys.argv[1]))
     for s in spec:
-        slide(s["out"], s["shot"], s["tag"], s["title"], s["sub"], s.get("scale", 0.74), tuple(s["crop"]) if s.get("crop") else (0, 96, 1080, 2030), s.get("top"))
+        slide(s["out"], s["shot"], s["tag"], s["title"], s["sub"], s.get("scale", 0.74), tuple(s["crop"]) if s.get("crop") else CROP, s.get("top"))
 
 def free_slide(out, tagline="Visor CAD y 3D", items=None, foot=("Los archivos de taller que te llegan,", "abiertos en el móvil.")):
     items = items or [("Gratis de verdad", "Sin suscripciones ni compras dentro de la app"),
@@ -124,8 +139,10 @@ def free_slide(out, tagline="Visor CAD y 3D", items=None, foot=("Los archivos de
         y += 220
     for k, ln in enumerate(["STEP · IGES · DXF · DWG · SVG · HPGL","STL · 3MF · OBJ · PLY · glTF · VRML", "G-code · bgcode · LAS · LAZ · E57 · PCD"]):
         d.text((W // 2, 1450 + 60 * k), ln, font=ImageFont.truetype(FONT, 38), fill=MINT, anchor="mm")
-    d.text((W // 2, 1700), foot[0], font=font(46), fill="white", anchor="mm")
-    d.text((W // 2, 1760), foot[1], font=font(46), fill="white", anchor="mm")
+    sz = 46
+    while max(d.textlength(t, font=font(sz)) for t in foot) > W - 160: sz -= 1
+    for k, t in enumerate(foot):
+        d.text((W // 2, 1700 + 60 * k), t, font=font(sz), fill="white", anchor="mm")
     im.convert("RGB").save(out, optimize=True); print(out)
 
 

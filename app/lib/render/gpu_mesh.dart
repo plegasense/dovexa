@@ -151,7 +151,6 @@ class DovexaRenderer {
   gpu.Texture? _resolve;
   gpu.Texture? _resolveAlt; // segunda salida (pasada de profundidad del sombreado de borde)
   int _w = 0, _h = 0;
-  gpu.Texture? get msaaTexture => _msaa;
   gpu.Texture? get depthTexture => _depth;
   gpu.Texture? get resolveTexture => _resolve;
   gpu.RenderPipeline get linePipeline => _linePipeline;
@@ -160,25 +159,40 @@ class DovexaRenderer {
   void _ensureTargets(int w, int h) {
     if (_w == w && _h == h && _resolve != null) return;
     final ctx = gpu.gpuContext;
-    _msaa = ctx.createTexture(
-      gpu.StorageMode.deviceTransient,
-      w,
-      h,
-      sampleCount: 4,
-      enableShaderReadUsage: false,
-    );
+    // En las GPU con OpenGL ES que suavizan por su cuenta (p. ej. Adreno 610), Flutter GPU
+    // descarta la textura de muestras múltiples: si la profundidad no va igual, no se dibuja nada.
+    final samples = ctx.doesSupportOffscreenMSAA ? 4 : 1;
+    _msaa = samples == 1
+        ? null
+        : ctx.createTexture(
+            gpu.StorageMode.deviceTransient,
+            w,
+            h,
+            sampleCount: samples,
+            enableShaderReadUsage: false,
+          );
     _depth = ctx.createTexture(
       gpu.StorageMode.deviceTransient,
       w,
       h,
       format: ctx.defaultDepthStencilFormat,
-      sampleCount: 4,
+      sampleCount: samples,
       enableShaderReadUsage: false,
     );
     _resolve = ctx.createTexture(gpu.StorageMode.devicePrivate, w, h);
     _resolveAlt = ctx.createTexture(gpu.StorageMode.devicePrivate, w, h);
     _w = w;
     _h = h;
+  }
+
+  gpu.ColorAttachment _color(gpu.Texture out, vm.Vector4 clear) {
+    final msaa = _msaa;
+    return gpu.ColorAttachment(
+      texture: msaa ?? out,
+      resolveTexture: msaa == null ? null : out,
+      clearValue: clear,
+      storeAction: msaa == null ? gpu.StoreAction.store : gpu.StoreAction.multisampleResolve,
+    );
   }
 
   /// Dibuja la escena y devuelve la imagen resultante.
@@ -197,12 +211,7 @@ class DovexaRenderer {
     _ensureTargets(w, h);
     final ctx = gpu.gpuContext;
     final target = gpu.RenderTarget.singleColor(
-      gpu.ColorAttachment(
-        texture: _msaa!,
-        resolveTexture: _resolve,
-        clearValue: vm.Vector4(0.039, 0.071, 0.078, 1),
-        storeAction: gpu.StoreAction.multisampleResolve,
-      ),
+      _color(_resolve!, vm.Vector4(0.039, 0.071, 0.078, 1)),
       depthStencilAttachment: gpu.DepthStencilAttachment(
         texture: _depth!,
         depthClearValue: 1.0,
@@ -752,13 +761,11 @@ extension LineRendering on DovexaRenderer {
     ensureTargets(w, h);
     final ctx = gpu.gpuContext;
     final target = gpu.RenderTarget.singleColor(
-      gpu.ColorAttachment(
-        texture: msaaTexture!,
-        resolveTexture: depthPass ? _resolveAlt : resolveTexture,
-        clearValue: depthPass
+      _color(
+        depthPass ? _resolveAlt! : resolveTexture!,
+        depthPass
             ? vm.Vector4(1, 0, 0, 1)
             : (transparent ? vm.Vector4(0, 0, 0, 0) : vm.Vector4(0.039, 0.071, 0.078, 1)),
-        storeAction: gpu.StoreAction.multisampleResolve,
       ),
       depthStencilAttachment: gpu.DepthStencilAttachment(
         texture: depthTexture!,

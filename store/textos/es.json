@@ -3,5 +3,71 @@
   "tagline": "Visor CAD y 3D",
   "line": "Gratis · Sin anuncios · Sin conexión",
   "formats": "STEP · DXF · DWG · STL · 3MF · G-code · nubes de puntos"
+ },
+ "names": [
+  "01-ensamblajes",
+  "02-impresion3d",
+  "03-cnc",
+  "04-stl",
+  "05-nubes",
+  "06-dxf",
+  "07-gratis"
+ ],
+ "slides": [
+  {
+   "tag": "STEP · IGES",
+   "title": "Ensamblajes CAD completos",
+   "sub": "Vista explosionada, árbol de piezas,\ncolores y medidas"
+  },
+  {
+   "tag": "G-CODE 3D",
+   "title": "Mira tu impresión capa a capa",
+   "sub": "Tiempo, filamento y tipo de cada movimiento"
+  },
+  {
+   "tag": "G-CODE CNC",
+   "title": "Simula el fresado antes de cortar",
+   "sub": "Herramientas, avances y el material que queda"
+  },
+  {
+   "tag": "STL · 3MF · OBJ",
+   "title": "Revisa el modelo antes de imprimir",
+   "sub": "Peso, filamento y si cabe en tu impresora"
+  },
+  {
+   "tag": "LAS · LAZ · E57",
+   "title": "Nubes de puntos de escáner",
+   "sub": "Color por altura, intensidad o clase"
+  },
+  {
+   "tag": "DXF · SVG · HPGL",
+   "title": "Planos 2D\ncon datos de corte",
+   "sub": "Longitud, perforaciones\ny aprovechamiento de chapa"
+  }
+ ],
+ "free": {
+  "tagline": "Visor CAD y 3D",
+  "items": [
+   [
+    "Gratis de verdad",
+    "Sin suscripciones ni compras dentro de la app"
+   ],
+   [
+    "Sin anuncios",
+    "Nada que cierre ni que te interrumpa"
+   ],
+   [
+    "Sin cuenta",
+    "Abre y trabaja, sin registrarte"
+   ],
+   [
+    "Sin conexión",
+    "Sin permiso de Internet:\nla app no envía nada por sí sola"
+   ]
+  ],
+  "foot": [
+   "Los archivos de taller que te llegan,",
+   "abiertos en el móvil."
+  ]
  }
 }

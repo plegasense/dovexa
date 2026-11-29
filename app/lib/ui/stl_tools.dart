@@ -1307,26 +1307,20 @@ Future<void> showPrintSheet(BuildContext context, StlController c) {
                 style: const TextStyle(color: DT.muted, fontSize: 11.5),
               ),
               sheetLabel(tr('¿CABE EN MI IMPRESORA?')),
-              SizedBox(
-                height: 40,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    for (var i = 0; i < kBeds.length; i++)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ChoiceChip(
-                          label: Text(kBeds[i].name),
-                          selected: c.bed == i,
-                          onSelected: (_) {
-                            c.bed = i;
-                            c.refreshOverlays();
-                            c.refresh();
-                          },
-                        ),
-                      ),
-                  ],
-                ),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (var i = 0; i < kBeds.length; i++)
+                    ChoiceChip(
+                      label: Text(kBeds[i].name),
+                      selected: c.bed == i,
+                      onSelected: (_) {
+                        c.bed = i;
+                        c.refreshOverlays();
+                        c.refresh();
+                      },
+                    ),
+                ],
               ),
               const SizedBox(height: 8),
               Row(

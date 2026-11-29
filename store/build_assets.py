@@ -17,11 +17,12 @@ def build(code):
     compose.use_language(code)
     out = f"play/{code}/phone"
     os.makedirs(out, exist_ok=True)
-    for i, (sc, nm) in enumerate(zip(SCENES, NAMES)):
+    names = st.get("names", NAMES)
+    for i, (sc, nm) in enumerate(zip(SCENES, names)):
         s = st["slides"][i]
         compose.slide(f"{out}/{nm}.png", f"shots/{code}/{sc}.png", s["tag"], s["title"], s["sub"])
     fr = st["free"]
-    compose.free_slide(f"{out}/07-free.png", fr["tagline"], [tuple(x) for x in fr["items"]], tuple(fr["foot"]))
+    compose.free_slide(f"{out}/{(names + ['07-free'])[6]}.png", fr["tagline"], [tuple(x) for x in fr["items"]], tuple(fr["foot"]))
 
 
 if __name__ == "__main__":

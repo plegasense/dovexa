@@ -8,7 +8,7 @@ ADB="$ANDROID_HOME/platform-tools/adb"; S="$1"; LANGS="$2"; APP=app.datum.datum
 T=../testdata/_externos; OUT=../store/shots
 # escena | archivo | CAD | defines | espera | toque x,y (opcional)
 SCENES=(
- "step|../testdata/step/reductor.step|e:0.6||22|"
+ "step|../testdata/step/reductor.step|e:0.3||22|"
  "fdm|$T/fdm_otros/prusaslicer_3dbenchy.gcode||--dart-define=DOVEXA_SLIDER=0.55|20|"
  "cnc|../testdata/gcode/fresado_ejemplo.nc|||16|"
  "stl|$T/stl/3dbenchy_3DBenchy.stl|||12|974,1433"

@@ -101,19 +101,20 @@ class GcodeCard extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const Spacer(),
-                if (s.seconds != null)
-                  Flexible(
-                    child: Text(
-                      '${s.secondsFromSlicer ? '' : '≈ '}${formatDuration(elapsed)}',
-                      style: const TextStyle(
-                        color: DT.muted,
-                        fontSize: 13,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                      overflow: TextOverflow.ellipsis,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    s.seconds == null ? '' : '${s.secondsFromSlicer ? '' : '≈ '}${formatDuration(elapsed)}',
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: DT.muted,
+                      fontSize: 13,
+                      fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
+                ),
               ],
             ),
           ),
