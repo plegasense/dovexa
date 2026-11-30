@@ -1,6 +1,7 @@
 # Archivos de prueba
 
-- `step/`: ejemplos de Open CASCADE (pequeños, con su licencia).
+- `step/`: `linkrods.step` y `screw.step` son ejemplos de Open CASCADE (LGPL-2.1 con excepción); los demás se generaron para Dovexa (ver `step/README.md`).
+- `formatos/tornillo.stpz` es `step/screw.step` comprimido, con la misma licencia.
 
 Capturas automáticas en el simulador de iPhone: `tools/shot_ios.sh <archivo> <salida.png>`.
 

@@ -14,6 +14,8 @@ Dovexa se publica bajo la **GNU General Public License v3.0** (ver `LICENSE`).
 | Roboto (Google) | Tipografía del nombre en el logotipo (`branding/fonts`) | Apache-2.0 |
 | Noto Sans (Thai, Devanagari, CJK) | Generación de gráficos de tienda y avisos (`branding/fonts/noto`) | SIL OFL 1.1 (`branding/fonts/noto/OFL.txt`) |
 | Codificador aritmético de LASzip (Amir Said, William A. Pearlman, 2019) | Parte de LASzip, con su propio aviso BSD de 3 cláusulas en `third_party/laszip/src/arithmeticdecoder.cpp` | BSD-3-Clause |
+| AndroidX (Android Open Source Project), `listenablefuture` (Google Guava) y JSpecify | Parte Android de la app (sin modificar) | Apache-2.0 |
+| Biblioteca estándar de Kotlin, kotlinx.coroutines, kotlinx.serialization y anotaciones de JetBrains | Parte Android de la app (sin modificar) | Apache-2.0 |
 | Paquetes de Dart y Flutter | Interfaz, XML, archivos | Ver la página de licencias dentro de la app |
 
 Reconocimientos que exige la licencia de las letras Hershey: *The Hershey Fonts were originally created by Dr. A. V. Hershey while working at the U. S. National Bureau of Standards. The format of the Font data in this distribution was originally created by James Hurt, Cognition, Inc., 900 Technology Park Drive, Billerica, MA 01821 (mit-eddie!ci-dandelion!hurt).*
