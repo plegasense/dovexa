@@ -42,16 +42,31 @@ bool toolIsBall(String? c) =>
       caseSensitive: false,
     ).hasMatch(c);
 
+/// Cara superior de la pieza: la mayor altura de los tramos que avanzan en horizontal
+/// o subiendo (las bajadas y rampas desde el plano de seguridad no cuentan).
+double cutTop(Toolpath t) {
+  final b = t.paths.bounds;
+  var hz = double.negativeInfinity;
+  final pv = t.paths.vertices;
+  for (var i = 0; i < t.paths.segmentCount; i++) {
+    final o = i * 12;
+    final dxy = (pv[o + 6] - pv[o]).abs() + (pv[o + 7] - pv[o + 1]).abs();
+    if (dxy > 1e-6 && pv[o + 8] > pv[o + 2] - 1e-6) hz = math.max(hz, pv[o + 8]);
+  }
+  return hz.isInfinite ? (b.min[2] < 0 ? 0.0 : b.max[2]) : math.max(0.0, hz);
+}
+
 /// Simulación 2,5D de la pieza en bruto: un mapa de alturas que se va tallando con la fresa.
 class StockSim {
   StockSim(this.t, {double defaultDiameter = 6}) {
     final b = t.paths.bounds;
     final cnc = t.stats.cnc;
     for (final e in cnc?.tools ?? <CncTool>[]) {
-      diameter.putIfAbsent(
-        e.number,
-        () => toolDiameterFromComment(e.comment, inches: cnc?.units == 'in') ?? defaultDiameter,
-      );
+      diameter.putIfAbsent(e.number, () {
+        final d = toolDiameterFromComment(e.comment, inches: cnc?.units == 'in');
+        if (d == null) assumed.add(e.number);
+        return d ?? defaultDiameter;
+      });
       if (toolIsBall(e.comment)) ball.add(e.number);
     }
     this.defaultDiameter = defaultDiameter;
@@ -64,16 +79,7 @@ class StockSim {
     cell = math.max(math.max(ex, ey) / 170, 0.05);
     nx = (ex / cell).ceil() + 1;
     ny = (ey / cell).ceil() + 1;
-    // Cara superior: la mayor altura de los tramos que avanzan en horizontal (las bajadas
-    // desde el plano de seguridad no cuentan).
-    var hz = double.negativeInfinity;
-    final pv = t.paths.vertices;
-    for (var i = 0; i < t.paths.segmentCount; i++) {
-      final o = i * 12;
-      final dxy = (pv[o + 6] - pv[o]).abs() + (pv[o + 7] - pv[o + 1]).abs();
-      if (dxy > 1e-6) hz = math.max(hz, math.max(pv[o + 2], pv[o + 8]));
-    }
-    zTop = hz.isInfinite ? (b.min[2] < 0 ? 0.0 : b.max[2]) : math.max(0.0, hz);
+    zTop = cutTop(t);
     zBottom = b.min[2] - math.max(1.0, 0.2 * (zTop - b.min[2]));
     h = Float32List(nx * ny)..fillRange(0, nx * ny, zTop);
   }

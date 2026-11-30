@@ -74,6 +74,10 @@ class Units {
 
   // ---- Números
 
+  /// Sin salto de línea entre la cifra y su unidad.
+  static String keep(String s) =>
+      s.replaceAllMapped(RegExp(r'(\d) (?=(mm|cm|in|ft|m|g|kg|мм|см|м|г|кг)(?![A-Za-zа-я]))'), (m) => '${m[1]}\u00a0');
+
   /// Igual que `fmtNum` (separador de miles y decimal del idioma).
   static String fmt(double v, {int d = 1}) {
     if (!v.isFinite) return '—';
@@ -344,6 +348,8 @@ class Units {
       final m = await _readPrefs();
       final lg = m['lang'];
       if (lg is String) L.apply(lg);
+      final print3d = m['print'];
+      if (print3d is Map<String, dynamic>) printPrefs = print3d;
       final name = m['units'];
       for (final s in UnitSystem.values) {
         if (s.name == name) system = s;
@@ -358,6 +364,21 @@ class Units {
       await _serial(() async {
         final m = await _readPrefs();
         m['units'] = s.name;
+        final f = await _prefsFile();
+        await f.writeAsString(jsonEncode(m));
+      });
+    } catch (_) {}
+  }
+
+  /// Impresora, material y relleno elegidos la última vez.
+  static Map<String, dynamic> printPrefs = {};
+
+  static Future<void> setPrint(Map<String, dynamic> v) async {
+    printPrefs = v;
+    try {
+      await _serial(() async {
+        final m = await _readPrefs();
+        m['print'] = v;
         final f = await _prefsFile();
         await f.writeAsString(jsonEncode(m));
       });

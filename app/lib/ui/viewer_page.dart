@@ -270,6 +270,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     Units.notifier.addListener(_onUnitsChanged);
     L.choice.addListener(_onUnitsChanged);
     L.systemTick.addListener(_onSystemLocale);
+    sidePanel.addListener(_onSidePanel);
     // Archivos recibidos desde "Abrir con" o "Compartir" (Android).
     if (Platform.isAndroid) {
       _intents.setMethodCallHandler((c) async {
@@ -295,6 +296,11 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
   String? _openedPath;
   int? _openedPlate;
 
+  /// Android guarda cuál es, por si cierra la app en segundo plano.
+  void _rememberOpen(String? path) {
+    if (Platform.isAndroid) _intents.invokeMethod<void>('current', path);
+  }
+
   /// Al cambiar de sistema de unidades se vuelve a abrir el archivo para rehacer los resúmenes (chips).
   void _onSystemLocale() => _onUnitsChanged(system: true);
 
@@ -310,9 +316,18 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     }
   }
 
+  bool _picking = false;
+
   Future<void> _pick() async {
-    final files = await FilePicker.pickFiles();
-    final path = files.isEmpty ? null : files.first.path;
+    if (_picking) return;
+    _picking = true;
+    final String? path;
+    try {
+      final files = await FilePicker.pickFiles();
+      path = files.isEmpty ? null : files.first.path;
+    } finally {
+      _picking = false;
+    }
     if (path != null) await _open(path);
   }
 
@@ -395,6 +410,24 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     ];
   }
 
+  /// Tamaño y unidad de un dibujo de corte: se componen al pintar, la unidad puede cambiar.
+  List<Widget> _sizeChips(DrawingController dc) {
+    final s = dc.doc.lines.bounds.size;
+    return [
+      InfoChip(
+        Icons.straighten,
+        '${dc.len(s[0], digits: s[0] < 10 ? 2 : 1).replaceAll(' ${dc.displayUnit.symbol}', '')} × ${dc.len(s[1], digits: s[1] < 10 ? 2 : 1)}',
+      ),
+      if (!dc.unitFromFile)
+        InfoChip(
+          Icons.help_outline_rounded,
+          dc.unitDeclared ? dc.unit.name : tr('unidad sin indicar'),
+          color: dc.unitDeclared ? null : DT.orangeSoft,
+          onTap: () => showUnitSheet(context, dc),
+        ),
+    ];
+  }
+
   /// Otra presentación es otra lectura del mismo archivo.
   void _pickSheet(DrawingDocument d) => showSheetsSheet(context, d, (i) {
     final p = _openedPath;
@@ -451,8 +484,17 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     _cad = null;
   }
 
+  (bool, int)? _bedSeen; // cama a la vista e impresora, para reencuadrar al cambiarlas
+
   void _onStlChanged() {
     _stl?.refreshOverlays();
+    final c = _stl;
+    if (c != null) {
+      final now = (c.showBed, c.bed);
+      final was = _bedSeen;
+      _bedSeen = now;
+      if (was != null && was != now && (c.showBed || was.$1)) _focusSelection();
+    }
     if (mounted) setState(() => _repaint++);
     cam.touch();
   }
@@ -462,7 +504,20 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     cam.touch();
   }
 
+  double _explodeSeen = 0;
+
+  void _onSidePanel() {
+    if (mounted) setState(() => _repaint++);
+    _overlayTick.value++;
+    cam.touch();
+  }
+
   void _onCadChanged() {
+    final explode = _cad?.options.explode ?? 0;
+    if (explode != _explodeSeen) {
+      _explodeSeen = explode;
+      _focusSelection(); // las piezas separadas no se salen de la pantalla
+    }
     if (mounted) setState(() => _repaint++);
   }
 
@@ -487,6 +542,8 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
   }
 
   void _closeDoc() {
+    sidePanel.value = null;
+    _rememberOpen(null);
     _disposeCad();
     setState(() {
       _doc = null;
@@ -523,6 +580,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
       _scaffold.currentState?.closeEndDrawer();
       Navigator.of(context).popUntil((r) => r.isFirst);
     }
+    sidePanel.value = null; // usa el controlador del archivo que se va a sustituir
     final seq = ++_loadSeq;
     String? note;
     try {
@@ -650,7 +708,6 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
             ..orbitEnabled = false;
           cam.setView(-math.pi / 2, math.pi / 2 - 0.0005);
           d.isPlan ? cam.fitPlane(d.lines.bounds) : cam.fit(d.lines.bounds);
-          final s = d.lines.bounds.size;
           pendingDraw = DrawingController(d);
           // La unidad que eligió el usuario tampoco se olvida.
           final unit = before?.units;
@@ -660,21 +717,6 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
             break; // la cabecera del plano se compone al pintar: [_planChips]
           }
           final dc = pendingDraw;
-          chips.add(
-            InfoChip(
-              Icons.straighten,
-              '${dc.len(s[0], digits: s[0] < 10 ? 2 : 1).replaceAll(' ${dc.displayUnit.symbol}', '')} × ${dc.len(s[1], digits: s[1] < 10 ? 2 : 1)}',
-            ),
-          );
-          if (!dc.unitDeclared) {
-            chips.add(
-              InfoChip(
-                Icons.help_outline_rounded,
-                tr('unidad sin indicar'),
-                color: DT.orangeSoft,
-              ),
-            );
-          }
           final isPlot = d.info?.format.startsWith('HPGL') ?? false;
           if (isPlot) {
             chips.add(
@@ -701,7 +743,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                   color: ok ? DT.mint : DT.orangeSoft,
                   onTap: ok
                       ? null
-                      : () => _showNotes(tr('Avisos'), [for (final p in dc.problems) p.text]),
+                      : () => _showNotes(tr('Avisos'), [for (final p in dc.problems) dc.problemText(p)]),
                 ),
               );
             } catch (_) {}
@@ -737,7 +779,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
             ..ortho = false
             ..orbitEnabled = true;
           cam.setView(-0.785, 0.615);
-          cam.fit(d.toolpath.fitBounds);
+          _fitPath(d);
           _stopPlay();
           _layerLo = 0;
           _layerHi = 1 << 30;
@@ -751,9 +793,15 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
           final sum = t.summary;
           final cnc = t.stats.cnc;
           if (cnc != null) {
-            final e = [
-              for (var q = 0; q < 3; q++) cnc.envMax[q] - cnc.envMin[q],
-            ];
+            // Tamaño de lo que se corta (en Z, hasta la cara superior): ni rápidos ni plano de seguridad.
+            final cb = t.paths.bounds;
+            final e = t.paths.segmentCount > 0
+                ? [
+                    cb.max[0] - cb.min[0],
+                    cb.max[1] - cb.min[1],
+                    cutTop(t) - cb.min[2],
+                  ]
+                : [for (var q = 0; q < 3; q++) cnc.envMax[q] - cnc.envMin[q]];
             chips.add(
               InfoChip(
                 Icons.straighten,
@@ -868,6 +916,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
           doc.scene.parts.length == 1 &&
           (path.toLowerCase().endsWith('.stl') || stlMetaOf[doc.scene.parts.first.mesh] != null)) {
         final mesh = doc.scene.parts.first.mesh;
+        _bedSeen = null;
         final c = _stl = StlController(mesh, stlMetaOf[mesh], doc.name)
           ..addListener(_onStlChanged)
           ..run();
@@ -924,6 +973,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
         _chips = chips;
       });
       RecentsStore.add(path);
+      _rememberOpen(path);
       if (_kAutoSelect.isNotEmpty && doc is ModelDocument)
         _autoSelect(doc.scene);
       if (_kAutoSlider.isNotEmpty && doc is ToolpathDocument) {
@@ -1503,13 +1553,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                 showHolesSheet(
                   context,
                   c,
-                  onPick: (e) {
-                    c.measuring = true;
-                    c.picks
-                      ..clear()
-                      ..add(e);
-                    c.changed();
-                  },
+                  onPick: c.pickOnly,
                 );
               }
             } else if (cmd.startsWith('v:')) {
@@ -1529,6 +1573,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
       if (seq != _loadSeq) return;
       final raw = '$e';
       final missing = e is PathNotFoundException ||
+          !File(path).existsSync() || // lo que no se pudo copiar llega sin extensión y sin archivo
           raw.contains('No such file or directory') ||
           raw.contains('errno = 2');
       final msg = missing
@@ -1607,8 +1652,12 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
       d.toolpath.applyFilter(_hidden);
       _repaint++;
     });
-    cam.fit(d.toolpath.fitBounds);
+    _fitPath(d);
   }
+
+  // En vertical el bruto del CNC es más ancho que el recorrido y la barra quita sitio.
+  void _fitPath(ToolpathDocument d) =>
+      cam.fit(d.toolpath.fitBounds, pad: !d.toolpath.isFdm && cam.aspect < 1 ? 1.22 : 1);
 
   // ---- Gestos: 1 dedo gira (o desplaza en 2D), 2 dedos desplazan y hacen zoom.
   Offset _lastFocal = Offset.zero;
@@ -1900,16 +1949,17 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     if (doc is ModelDocument) {
       final scene = doc.scene;
       final list = _selected.isEmpty
-          ? scene.instances(onlyVisible: false)
+          ? scene.instances(onlyVisible: false, explode: _cad?.options.explode ?? 0)
           : scene.instancesOf(_selected);
       if (list.isEmpty) return;
-      cam.fit(Scene.boundsOfInstances(list));
+      final stl = _stl;
+      cam.fit(stl != null && stl.showBed ? stl.bedViewBounds : Scene.boundsOfInstances(list));
     } else if (doc is DrawingDocument) {
       doc.isPlan
           ? cam.fitPlane(doc.viewBounds, top: _coveredTop, margin: _fullScreen ? 1.15 : 1.4)
           : cam.fit(doc.viewBounds);
     } else if (doc is ToolpathDocument) {
-      cam.fit(doc.toolpath.fitBounds);
+      _fitPath(doc);
     } else if (doc is PointCloudDocument) {
       cam.fit(doc.cloud.bounds);
     }
@@ -1978,9 +2028,10 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     final doc = _doc;
     final showHome = doc == null && !_kHomeShotSkip;
     final ori = MediaQuery.orientationOf(context);
-    if (_lastOrientation != null && _lastOrientation != ori && doc is DrawingDocument) {
+    if (_lastOrientation != null && _lastOrientation != ori && doc != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _doc == doc) _focusSelection();
+        // Un plano se reencaja siempre; el resto, si la vista no se ha movido a mano.
+        if (mounted && _doc == doc && (doc is DrawingDocument || !_viewMoved)) _focusSelection();
       });
     }
     _lastOrientation = ori;
@@ -1990,6 +2041,8 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
         if (didPop) return;
         if (_drawerOpen) {
           _scaffold.currentState?.closeEndDrawer();
+        } else if (sidePanel.value != null) {
+          sidePanel.value = null;
         } else if (_loading) {
           setState(() {
             _loadSeq++; // descarta el resultado de la carga en curso
@@ -2109,10 +2162,16 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
             if (doc != null && !_fullScreen)
               Positioned(
                 right: 12,
-                top: MediaQuery.paddingOf(context).top + 8,
+                // Con un panel abajo queda menos alto: la barra empieza bajo la cabecera.
+                top: MediaQuery.paddingOf(context).top +
+                    (sidePanel.value != null && ori == Orientation.portrait ? 108 : 8),
                 bottom:
                     8 +
-                    (doc is ToolpathDocument
+                    (sidePanel.value != null && ori == Orientation.portrait
+                        ? MediaQuery.sizeOf(context).height * 0.4
+                        : _animated && ori == Orientation.portrait
+                        ? MediaQuery.paddingOf(context).bottom + 130
+                        : doc is ToolpathDocument && ori == Orientation.portrait
                         ? 250
                         : (_tmf != null ? (_tmf!.multiPlate ? 140 : 70) : 0)),
                 child: Center(child: _toolbar(doc)),
@@ -2140,10 +2199,10 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                 listenable: _cloud!,
                 builder: (_, _) => _cloudBar(_cloud!),
               ),
-            if (_mesh?.player != null && _mesh!.player!.rig.animations.isNotEmpty)
+            if (_animated)
               Positioned(
                 left: 12,
-                right: 12,
+                right: ori == Orientation.landscape ? 84 : 12,
                 bottom: 0,
                 child: SafeArea(
                   child: Padding(
@@ -2170,15 +2229,19 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-            if (doc is ToolpathDocument)
+            // En horizontal el panel va a un lado, para no tapar el recorrido.
+            if (doc is ToolpathDocument && !_fullScreen && sidePanel.value == null)
               Positioned(
                 left: 12,
-                right: 12,
+                right: ori == Orientation.landscape ? null : 12,
+                width: ori == Orientation.landscape ? _sidePanelWidth(MediaQuery.sizeOf(context).width) : null,
+                top: ori == Orientation.landscape ? MediaQuery.paddingOf(context).top + 108 : null,
                 bottom: 0,
                 child: SafeArea(
+                  right: ori != Orientation.landscape,
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: !doc.toolpath.isFdm
+                    child: _sideScroll(ori == Orientation.landscape, !doc.toolpath.isFdm
                         ? CncCard(
                             toolpath: doc.toolpath,
                             progress: _cncProg,
@@ -2203,11 +2266,11 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                             onPlay: _togglePlay,
                             onMode: _setColorMode,
                             onHidden: _setHidden,
-                          ),
+                          )),
                   ),
                 ),
               ),
-            if (_cad != null)
+            if (_cad != null && sidePanel.value == null)
               Positioned(
                 left: 16,
                 bottom: (_cad!.measuring || _cad!.selectedPmi != null)
@@ -2246,6 +2309,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                   ),
                 ),
               ),
+            if (sidePanel.value case final panel?) _sidePanelCard(panel, ori == Orientation.landscape),
             if (_error != null) _errorCard(),
             if (_loading)
               ColoredBox(
@@ -2262,15 +2326,83 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
 
   bool get _kHomeShotSkip => false;
 
+  bool get _animated => _mesh?.player?.rig.animations.isNotEmpty ?? false;
+
+  static double _sidePanelWidth(double screen) => math.min(340, screen * 0.45);
+
+  /// Hoja que se usa mirando el modelo: abajo en vertical, a la izquierda en horizontal.
+  Widget _sidePanelCard(Widget child, bool landscape) {
+    final size = MediaQuery.sizeOf(context);
+    return Positioned(
+      left: 12,
+      right: landscape ? null : 12,
+      width: landscape ? _sidePanelWidth(size.width) : null,
+      top: landscape ? MediaQuery.paddingOf(context).top + 8 : null,
+      bottom: 0,
+      child: SafeArea(
+        right: !landscape,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            heightFactor: landscape ? null : 1,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: 640, maxHeight: landscape ? double.infinity : size.height * 0.4),
+              child: Glass(
+                radius: 26,
+                color: const Color(0xFF101B1F),
+                padding: const EdgeInsets.fromLTRB(20, 6, 8, 12),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Stack(
+                    children: [
+                      SingleChildScrollView(
+                        primary: false,
+                        padding: const EdgeInsets.only(top: 8, right: 12),
+                        child: SizedBox(width: double.infinity, child: child),
+                      ),
+                      Positioned(
+                        top: 0,
+                        right: 0,
+                        child: IconButton(
+                          icon: const Icon(Icons.close_rounded),
+                          tooltip: tr('Cerrar'),
+                          // Con fondo: al desplazar, el texto pasa por debajo.
+                          style: IconButton.styleFrom(backgroundColor: const Color(0xFF101B1F)),
+                          onPressed: () => sidePanel.value = null,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// En el panel lateral, si la tarjeta no cabe entera bajo la cabecera, se desplaza.
+  Widget _sideScroll(bool side, Widget card) => side
+      ? Align(alignment: Alignment.bottomLeft, child: SingleChildScrollView(child: card))
+      : card;
+
   Widget _viewport3d(Document doc) {
     return LayoutBuilder(
       builder: (context, c) {
         _viewport = Size(c.maxWidth, c.maxHeight);
         // La barra de herramientas ocupa unos 72 px a la derecha: el modelo se centra en el resto.
-        cam.ndcShiftX =
-            (!_fullScreen &&
-                (_doc is ModelDocument || _doc is DrawingDocument) &&
-                c.maxWidth > 0)
+        // Con el panel de reproducción a un lado, se centra en lo que queda a su derecha.
+        final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+        final panel = sidePanel.value != null;
+        final side = landscape && (panel || _doc is ToolpathDocument);
+        cam.ndcShiftY = panel && !landscape ? 0.25 : 0;
+        cam.ndcShiftX = _fullScreen || c.maxWidth <= 0
+            ? 0
+            : side
+            ? (_sidePanelWidth(c.maxWidth) + 12 - 72) / c.maxWidth
+            : _doc is ModelDocument || _doc is DrawingDocument || _doc is PointCloudDocument || _doc is ToolpathDocument
             ? -(36 / c.maxWidth) * 2
             : 0;
         cam.aspect = c.maxWidth / c.maxHeight;
@@ -2428,7 +2560,11 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                                 ? tmfChips(_tmf!)
                                 : (_mesh != null
                                       ? meshChips(_mesh!, _mesh!.scene.bounds())
-                                      : (_draw != null && _draw!.doc.isPlan ? _planChips(_draw!) : _chips))),
+                                      : (_draw == null
+                                            ? _chips
+                                            : (_draw!.doc.isPlan
+                                                  ? _planChips(_draw!)
+                                                  : [..._sizeChips(_draw!), ..._chips])))),
                     ),
                   ),
                 ),
@@ -2597,7 +2733,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     if ((c.meta?.truncated ?? 0) > 0) {
       chips.add(
         InfoChip(
-          Icons.content_cut_rounded,
+          Icons.warning_amber_rounded,
           tr('Archivo incompleto: faltan {n} triángulos', {'n': Units.fmt(c.meta!.truncated.toDouble(), d: 0)}),
           color: DT.orangeSoft,
         ),
@@ -2974,14 +3110,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
               onTap: () => showHolesSheet(
                 context,
                 c,
-                onPick: (e) {
-                  c.measuring = true;
-                  c.picks
-                    ..clear()
-                    ..add(e);
-                  c.result = null;
-                  c.changed();
-                },
+                onPick: c.pickOnly,
               ),
             ),
           )
@@ -3052,8 +3181,8 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
         }
         final mf = _mesh;
         if (mf != null) {
+          if (items.isNotEmpty) items.add(const _ToolDivider());
           items
-            ..add(const _ToolDivider())
             ..add(
               ToolButton(
                 icon: Icons.info_outline_rounded,
@@ -3143,8 +3272,8 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
         }
         final tmf = _tmf;
         if (tmf != null) {
+          if (items.isNotEmpty) items.add(const _ToolDivider());
           items
-            ..add(const _ToolDivider())
             ..add(
               ToolButton(
                 icon: Icons.view_in_ar_outlined,

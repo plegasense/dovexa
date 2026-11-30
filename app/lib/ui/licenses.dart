@@ -7,7 +7,7 @@ import '../l10n/l10n.dart';
 
 /// Debe coincidir con `version:` de pubspec.yaml (lo comprueba el script de
 /// compilación para Play).
-const String kAppVersion = '1.0.18 (21)';
+const String kAppVersion = '1.0.19 (22)';
 
 /// Dirección pública del código fuente de Dovexa (obligatoria por la GPL-3.0).
 const String kSourceUrl = 'https://github.com/plegasense/dovexa';
@@ -37,8 +37,7 @@ void registerNativeLicenses() {
         const ['GNU LibreDWG'], await t('LIBREDWG_COPYING.txt'));
     yield LicenseEntryWithLineBreaks(
         const ['Dovexa Simplex', 'Dovexa Osifont'], await t('FONTS.txt'));
-    // Bibliotecas de la parte Android. El archivo es el texto estándar de la
-    // Apache-2.0, sin avisos propios de LASzip.
+    // Bibliotecas de la parte Android: texto estándar de la Apache-2.0.
     yield LicenseEntryWithLineBreaks(const [
       'AndroidX',
       'Guava listenablefuture',
@@ -47,7 +46,8 @@ void registerNativeLicenses() {
       'kotlinx.coroutines',
       'kotlinx.serialization',
       'JetBrains annotations',
-    ], await t('LASZIP_COPYING.txt'));
+      'ReLinker (KeepSafe)',
+    ], await t('APACHE_2.0.txt'));
   });
 }
 

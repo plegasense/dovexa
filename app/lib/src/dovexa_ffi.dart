@@ -50,6 +50,11 @@ external Pointer<Utf8> dovexaPartMaterial(
 @Native<UnsignedInt Function(Pointer<Void>, Int)>(symbol: 'dovexa_part_color')
 external int dovexaPartColor(Pointer<Void> scene, int part);
 
+@Native<Int Function(Pointer<Void>, Int, Pointer<Double>)>(
+  symbol: 'dovexa_part_bounds',
+)
+external int dovexaPartBounds(Pointer<Void> scene, int part, Pointer<Double> out6);
+
 @Native<Int Function(Pointer<Void>)>(symbol: 'dovexa_node_count')
 external int dovexaNodeCount(Pointer<Void> scene);
 

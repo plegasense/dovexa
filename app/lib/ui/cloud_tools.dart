@@ -461,9 +461,11 @@ Future<void> showCloudViewSheet(BuildContext context, CloudController ctl) {
             ),
           );
         }
-        return ListView(shrinkWrap: true, children: rows);
+        // Va dentro del panel, que ya se desplaza: la lista no debe quedarse el arrastre.
+        return ListView(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), children: rows);
       },
     ),
+    seeThrough: true,
   );
 }
 
@@ -564,7 +566,7 @@ Future<void> showCloudInfoSheet(BuildContext context, PointCloud c) {
     ..add(
       sheetRow(
         tr('Tiempo GPS'),
-        i.hasGps
+        i.hasGps && !(i.gpsMin == 0 && (i.gpsMax ?? 0) == 0)
             ? (i.gpsMin != null
                   ? '${fmtNum(i.gpsMin!, d: 0)} – ${fmtNum(i.gpsMax ?? i.gpsMin!, d: 0)}'
                   : tr('sí'))

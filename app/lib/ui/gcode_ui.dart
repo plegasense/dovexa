@@ -167,10 +167,9 @@ class GcodeCard extends StatelessWidget {
             padding: const EdgeInsets.only(left: 6, bottom: 8),
             child: GcodeLegend(toolpath: t, hidden: hidden, onHidden: onHidden),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+          Padding(
             padding: const EdgeInsets.only(left: 6),
-            child: Row(
+            child: Wrap(
               children: [
                 for (final (m, label) in modes)
                   Padding(
@@ -231,9 +230,8 @@ class GcodeLegend extends StatelessWidget {
         final counts = t.featureCounts();
         final secs = t.stats.featureSeconds;
         final total = secs.fold(0.0, (a, b) => a + b) + t.stats.travelSeconds;
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
+        return Wrap(
+          runSpacing: 4,
             children: [
               for (var i = 0; i < kFeatureNames.length; i++)
                 if (counts[i] > 0)
@@ -251,6 +249,7 @@ class GcodeLegend extends StatelessWidget {
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 4),
                           child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
                               Container(
                                 width: 10,
@@ -275,20 +274,19 @@ class GcodeLegend extends StatelessWidget {
                     ),
                   ),
             ],
-          ),
-        );
+          );
       case ToolpathColorMode.tool when !t.isFdm:
         final tools = {
           for (final c in t.stats.cnc?.tools ?? <CncTool>[]) c.number: c,
         };
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
+        return Wrap(
+          runSpacing: 4,
             children: [
               for (final e in tools.values)
                 Padding(
                   padding: const EdgeInsets.only(right: 14),
                   child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
                         width: 12,
@@ -307,17 +305,16 @@ class GcodeLegend extends StatelessWidget {
                   ),
                 ),
             ],
-          ),
-        );
+          );
       case ToolpathColorMode.tool:
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
+        return Wrap(
+          runSpacing: 4,
             children: [
               for (final f in s.filaments)
                 Padding(
                   padding: const EdgeInsets.only(right: 14),
                   child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
                         width: 12,
@@ -340,8 +337,7 @@ class GcodeLegend extends StatelessWidget {
                   ),
                 ),
             ],
-          ),
-        );
+          );
       case ToolpathColorMode.speed:
         final (a, b) = t.speedRange;
         return _gradient(
@@ -398,7 +394,7 @@ class GcodeInfoPanel extends StatelessWidget {
         Expanded(
           flex: 6,
           child: Text(
-            v,
+            Units.keep(v),
             textAlign: TextAlign.right,
             style: const TextStyle(fontSize: 13.5),
           ),
@@ -495,11 +491,9 @@ class GcodeInfoPanel extends StatelessWidget {
             if (s.layerHeight != null)
               _row(
                 tr('Altura de capa'),
-                Units.isImperial
-                    ? '${Units.fine(s.layerHeight!)}${s.firstLayerHeight != null && (s.firstLayerHeight! - s.layerHeight!).abs() > 0.001 ? ' (${tr('1ª: {h}', {'h': Units.fine(s.firstLayerHeight!)})})' : ''}'
-                    : '${s.layerHeight} mm${s.firstLayerHeight != null && (s.firstLayerHeight! - s.layerHeight!).abs() > 0.001 ? ' (${tr('1ª: {h}', {'h': s.firstLayerHeight})})' : ''}',
+                '${Units.fine(s.layerHeight!)}${s.firstLayerHeight != null && (s.firstLayerHeight! - s.layerHeight!).abs() > 0.001 ? ' (${tr('1ª: {h}', {'h': Units.fine(s.firstLayerHeight!)})})' : ''}',
               ),
-            if (s.nozzle != null) _row(tr('Boquilla'), Units.isImperial ? Units.fine(s.nozzle!) : '${s.nozzle} mm'),
+            if (s.nozzle != null) _row(tr('Boquilla'), Units.fine(s.nozzle!)),
             if (s.walls != null) _row(tr('Paredes'), '${s.walls}'),
             if (s.infill != null) _row(tr('Relleno'), s.infill!),
             if (s.supports != null) _row(tr('Soportes'), s.supports! ? tr('Sí') : tr('No')),
@@ -707,10 +701,9 @@ class CncCard extends StatelessWidget {
             padding: const EdgeInsets.only(left: 6, bottom: 8),
             child: GcodeLegend(toolpath: t, hidden: const {}, onHidden: (_) {}),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+          Padding(
             padding: const EdgeInsets.only(left: 6),
-            child: Row(
+            child: Wrap(
               children: [
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -767,7 +760,7 @@ class CncInfoPanel extends StatelessWidget {
         Expanded(
           flex: 7,
           child: Text(
-            v,
+            Units.keep(v),
             textAlign: TextAlign.right,
             style: TextStyle(fontSize: 13.5, color: color),
           ),
@@ -834,6 +827,18 @@ class CncInfoPanel extends StatelessWidget {
           c.rapidPlunges == 1
               ? tr('1 vez, primera en la línea {l}', {'l': c.firstPlungeLine})
               : tr('{n} veces, primera en la línea {l}', {'n': c.rapidPlunges, 'l': c.firstPlungeLine}),
+        ),
+      if (c.badArcs > 0)
+        (
+          tr('Arcos que no cuadran con su radio o su centro'),
+          c.badArcs == 1
+              ? tr('1 vez, primera en la línea {l}', {'l': c.badArcLine})
+              : tr('{n} veces, primera en la línea {l}', {'n': c.badArcs, 'l': c.badArcLine}),
+        ),
+      if (c.unknownG.isNotEmpty)
+        (
+          tr('Códigos G no reconocidos'),
+          '${c.unknownG.map((g) => 'G$g').join(', ')} · ${tr('Primera en la línea {l}', {'l': c.unknownGLine})}',
         ),
       if (c.noSpindle)
         (tr('El programa no enciende el husillo'), tr('No hay M3 ni M4')),
@@ -927,7 +932,12 @@ class CncInfoPanel extends StatelessWidget {
           if (s.seconds != null)
             _row(tr('Tiempo estimado'), '≈ ${formatDuration(s.seconds!)}'),
           _row(tr('Recorrido de corte'), _len(c.cutMm)),
-          _row(tr('Recorrido en rápido'), _len(c.rapidMm)),
+          _row(
+            tr('Recorrido en rápido'),
+            c.rapidMm > 0
+                ? '${_len(c.rapidMm)} · ${Units.feedMin(kAssumedRapidMmMin)} ${tr('(supuesto)')}'
+                : _len(c.rapidMm),
+          ),
           _row(tr('Líneas'), '${c.lineCount}'),
           _section(Units.tru('LÍMITES (mm)')),
           _row('X', ax(0)),

@@ -1,6 +1,6 @@
 # Política de privacidad de Dovexa
 
-Última actualización: 29 de noviembre de 2026
+Última actualización: 30 de noviembre de 2026
 
 ## 1. Quién es el responsable
 Plegasense, desarrolladora de Dovexa.
@@ -15,9 +15,10 @@ Si pulsas compartir, la app entrega el archivo o la imagen que has creado a la a
 
 ## 3. Qué guarda la app en tu dispositivo
 - La lista de archivos abiertos recientemente: nombre, ubicación y **una copia local de los últimos archivos abiertos** (hasta 12 archivos de 50 MB como máximo, con sus texturas o archivos asociados), para que puedas volver a abrirlos aunque el original ya no esté. Esa copia queda en el almacenamiento privado de la app y no sale del dispositivo.
-- Tus preferencias (idioma y sistema de unidades).
+- Tus preferencias: idioma, sistema de unidades y la impresora, el material y el relleno de impresión 3D que elijas.
+- La ubicación del archivo que tienes abierto, que la app entrega a Android para volver a abrirlo si el sistema la cierra.
 - Una caché local de conversión de archivos CAD grandes, para abrirlos más rápido la próxima vez.
-- Copias temporales en la caché privada de la app: los archivos que te envían o compartes con Dovexa (se sustituyen al recibir otro), los que tú compartes desde ella (se sustituyen en el siguiente envío) y los que hay que convertir o descomprimir para abrirlos.
+- Copias temporales en la caché privada de la app: los archivos que te envían o compartes con Dovexa (quedan como mucho los dos últimos; los anteriores se borran al recibir otro), los que tú compartes desde ella (se sustituyen en el siguiente envío) y los que hay que convertir o descomprimir para abrirlos.
 - Los archivos que guardas tú mismo desde la app (por ejemplo, un DXF exportado), en la ubicación que elijas.
 
 Todo se borra al desinstalar la app, y la app no se incluye en copias de seguridad en la nube. La caché y la lista de recientes se pueden vaciar borrando los datos de la app en los ajustes del sistema.
@@ -38,7 +39,7 @@ Si Dovexa cambiase de modo que se tratasen datos (por ejemplo, si se añadiera u
 
 # Dovexa Privacy Policy (English)
 
-Last updated: November 29, 2026
+Last updated: November 30, 2026
 
 ## 1. Who is responsible
 Plegasense, developer of Dovexa.
@@ -53,9 +54,10 @@ If you tap share, the app hands the file or image you created to the app you cho
 
 ## 3. What the app stores on your device
 - The list of recently opened files: name, location and **a local copy of the most recently opened files** (up to 12 files of 50 MB each, with their textures or companion files), so you can reopen them even if the original is gone. The copy stays in the app's private storage and never leaves your device.
-- Your preferences (language and unit system).
+- Your preferences: language, unit system and the 3D-printing printer, material and infill you choose.
+- The location of the file you have open, which the app hands to Android so it can reopen it if the system closes the app.
 - A local conversion cache for large CAD files, to open them faster next time.
-- Temporary copies in the app's private cache: files sent to or shared with Dovexa (replaced when another one arrives), files you share from it (replaced by the next share) and files that must be converted or unpacked to be opened.
+- Temporary copies in the app's private cache: files sent to or shared with Dovexa (at most the last two are kept; older ones are deleted when another one arrives), files you share from it (replaced by the next share) and files that must be converted or unpacked to be opened.
 - Files you save yourself from the app (for example an exported DXF), in the location you choose.
 
 Everything is deleted when you uninstall the app, and the app is not included in cloud backups. The cache and the recent list can be cleared by clearing the app's data in the system settings.

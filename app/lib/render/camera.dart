@@ -23,7 +23,8 @@ class OrbitCamera extends ChangeNotifier {
   /// Fuerza un repintado (p. ej. tras cambiar colores).
   void touch() => notifyListeners();
 
-  void fit(Bounds b) {
+  /// [pad]: aleja más cuando lo dibujado sobresale de [b] (el material bruto en CNC).
+  void fit(Bounds b, {double pad = 1}) {
     final c = b.center;
     target = vm.Vector3(c[0], c[1], c[2]);
     sceneRadius = math.max(b.radius, 1e-6);
@@ -33,6 +34,7 @@ class OrbitCamera extends ChangeNotifier {
     distance = ortho
         ? sceneRadius / math.tan(half) * 1.32
         : sceneRadius / math.sin(half) * 1.22;
+    distance *= pad;
     notifyListeners();
   }
 
@@ -76,7 +78,7 @@ class OrbitCamera extends ChangeNotifier {
 
   /// Hace [change] (zoom o giro) sin que se mueva lo que hay en el punto ([x], [y]) de una vista [width] × [height].
   void keepingStill(double x, double y, double width, double height, VoidCallback change) {
-    final dx = x - width * (0.5 + ndcShiftX / 2), dy = y - height / 2;
+    final dx = x - width * (0.5 + ndcShiftX / 2), dy = y - height * (0.5 - ndcShiftY / 2);
     vm.Vector3 offset() => (_right() * dx - _upVec() * dy) * (2 * distance * math.tan(fovY / 2) / height);
     final before = offset();
     change();
@@ -107,6 +109,9 @@ class OrbitCamera extends ChangeNotifier {
   /// Desplazamiento horizontal de la imagen (en coordenadas normalizadas) para dejar libre la barra de herramientas.
   double ndcShiftX = 0;
 
+  /// Igual en vertical (positivo sube la imagen): deja libre el panel de abajo.
+  double ndcShiftY = 0;
+
   /// Planos cercano y lejano de la proyección en perspectiva (para la pasada de profundidad).
   (double, double) get nearFar {
     final near = math.max(distance - sceneRadius * 1.5, distance * 0.01);
@@ -115,8 +120,8 @@ class OrbitCamera extends ChangeNotifier {
 
   vm.Matrix4 projection(double aspect) {
     final base = _projection(aspect);
-    if (ndcShiftX == 0) return base;
-    return vm.Matrix4.translationValues(ndcShiftX, 0, 0) * base;
+    if (ndcShiftX == 0 && ndcShiftY == 0) return base;
+    return vm.Matrix4.translationValues(ndcShiftX, ndcShiftY, 0) * base;
   }
 
   vm.Matrix4 _projection(double aspect) {

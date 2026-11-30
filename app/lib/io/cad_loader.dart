@@ -151,6 +151,13 @@ SceneData parseCad(String path, {String? cacheDir}) {
         }
         if (!mn[0].isInfinite) b = Bounds(mn, mx);
       }
+      // Medidas de la geometría exacta, no de la malla.
+      final box = malloc<Double>(6);
+      if (dovexaPartBounds(scene, i, box) != 0) {
+        final v = box.asTypedList(6);
+        b = Bounds([v[0], v[1], v[2]], [v[3], v[4], v[5]]);
+      }
+      malloc.free(box);
       meshes.add(
         MeshData(
           _cleanName(dovexaPartName(scene, i).toDartString()),

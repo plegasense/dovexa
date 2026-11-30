@@ -101,6 +101,8 @@ struct FaceRec {
 };
 
 struct Part {
+  double box[6] = {0, 0, 0, 0, 0, 0};  // caja exacta de la geometría (no de la malla)
+  bool hasBox = false;
   std::string name;
   std::vector<float> verts;
   unsigned color = 0;
@@ -389,6 +391,54 @@ int tessellate(Ctx& cx, const TDF_Label& ref) {
   return idx;
 }
 
+// Caja de la geometría exacta: la malla se queda corta en las superficies curvas (un eje de Ø20 medía 19,85).
+// Calcularla con todas las caras casi duplica la carga, así que solo se miran las que llegan al borde de la malla;
+// cada una se acepta si no se aleja de sus triángulos más de lo que explica el teselado.
+void exactBox(Part& part, double lin) {
+  if (part.verts.empty()) return;
+  using Box6 = std::array<double, 6>;
+  const Box6 none = {1e300, 1e300, 1e300, -1e300, -1e300, -1e300};
+  std::vector<Box6> perFace(part.faces.size(), none);
+  Box6 all = none;
+  for (size_t t = 0; t < part.faceOfTri.size() && (t + 1) * 18 <= part.verts.size(); ++t) {
+    Box6& f = perFace[part.faceOfTri[t]];
+    for (size_t i = t * 18; i < (t + 1) * 18; i += 6)
+      for (int k = 0; k < 3; ++k) {
+        const double v = part.verts[i + k];
+        f[k] = std::min(f[k], v);
+        f[k + 3] = std::max(f[k + 3], v);
+        all[k] = std::min(all[k], v);
+        all[k + 3] = std::max(all[k + 3], v);
+      }
+  }
+  Box6 out = all;
+  const double near = lin * 2.0, slack = std::max(lin * 2.0, 0.01);
+  for (size_t n = 0; n < perFace.size(); ++n) {
+    const Box6& f = perFace[n];
+    bool edge = false;
+    for (int k = 0; k < 3; ++k) edge = edge || f[k] <= all[k] + near || f[k + 3] >= all[k + 3] - near;
+    if (!edge || f[0] > f[3]) continue;
+    try {
+      Bnd_Box b;
+      BRepBndLib::AddOptimal(part.faces[n], b, false, false);
+      if (b.IsVoid() || b.IsOpen()) continue;
+      b.SetGap(0.0);
+      Box6 e;
+      b.Get(e[0], e[1], e[2], e[3], e[4], e[5]);
+      bool ok = true;
+      for (int k = 0; k < 3; ++k) ok = ok && f[k] - e[k] <= slack && e[k + 3] - f[k + 3] <= slack;
+      if (!ok) continue;
+      for (int k = 0; k < 3; ++k) {
+        out[k] = std::min(out[k], e[k]);
+        out[k + 3] = std::max(out[k + 3], e[k + 3]);
+      }
+    } catch (...) {
+    }
+  }
+  for (int k = 0; k < 6; ++k) part.box[k] = out[k];
+  part.hasBox = true;
+}
+
 // Tesela una pieza y reúne sus caras y aristas vivas. Cada pieza es independiente: se puede llamar desde varios hilos.
 void meshPart(Part& part, double relDeflection) {
   const TopoDS_Shape shape = part.shape;
@@ -449,6 +499,7 @@ void meshPart(Part& part, double relDeflection) {
   }
   part.faceRecs.resize(part.faces.size());
   buildEdges(part, lin);
+  exactBox(part, lin);
 }
 
 void walk(Ctx& cx, const TDF_Label& label, int parent, int depth) {
@@ -918,6 +969,11 @@ long long dovexa_part_vertex_count(const DovexaScene* s, int i) {
 }
 const float* dovexa_part_vertices(const DovexaScene* s, int i) { return s->parts[i].verts.data(); }
 unsigned int dovexa_part_color(const DovexaScene* s, int i) { return s->parts[i].color; }
+int dovexa_part_bounds(const DovexaScene* s, int i, double* out) {
+  if (!s->parts[i].hasBox) return 0;
+  for (int k = 0; k < 6; ++k) out[k] = s->parts[i].box[k];
+  return 1;
+}
 
 const char* dovexa_file_unit(const DovexaScene* s) { return s->unit.c_str(); }
 const char* dovexa_file_origin(const DovexaScene* s) { return s->origin.c_str(); }

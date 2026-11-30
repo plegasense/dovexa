@@ -11,6 +11,7 @@ import 'iso_run.dart';
 import '../model/lines.dart';
 import '../model/mesh.dart';
 import '../model/print_summary.dart';
+import '../model/stock_sim.dart' show toolDiameterFromComment;
 import 'ngc_calc.dart';
 import '../model/toolpath.dart';
 
@@ -240,6 +241,8 @@ GcodeData parseGcode(
   final toolNames = <int, String>{};
   var rapidMm = 0.0, cutMm = 0.0;
   var rapidPlunges = 0, firstPlungeLine = 0;
+  var badArcs = 0, badArcLine = 0, unknownGLine = 0;
+  final unknownG = <int>{};
   var spMin = double.infinity, spMax = 0.0;
   var coolant = false, sawSpindle = false;
   String? units;
@@ -251,6 +254,7 @@ GcodeData parseGcode(
   var unit = 1.0;
   var plane = 17;
   var usesE = false;
+  final seen = [false, false, false]; // ejes que el programa ya ha movido
   var curFeature = 0, curTool = 0;
   var explicitLayers = false;
   var curLayerZ = double.negativeInfinity;
@@ -325,16 +329,20 @@ GcodeData parseGcode(
     } else {
       rapidMm += segLen;
     }
-    for (final q in [(x0, y0, z0), (x1, y1, z1)]) {
-      if (q.$1 < envMin[0]) envMin[0] = q.$1;
-      if (q.$1 > envMax[0]) envMax[0] = q.$1;
-      if (q.$2 < envMin[1]) envMin[1] = q.$2;
-      if (q.$2 > envMax[1]) envMax[1] = q.$2;
-      if (q.$3 < envMin[2]) envMin[2] = q.$3;
-      if (q.$3 > envMax[2]) envMax[2] = q.$3;
+    // Límites: el 0,0,0 de partida es un supuesto y no cuenta mientras el eje no se mueva.
+    final from = [x0, y0, z0], to = [x1, y1, z1];
+    for (var k = 0; k < 3; k++) {
+      final moved = from[k] != to[k];
+      for (final v in [if (extrude || seen[k]) from[k], if (extrude || seen[k] || moved) to[k]]) {
+        if (v < envMin[k]) envMin[k] = v;
+        if (v > envMax[k]) envMax[k] = v;
+      }
+      if (moved) seen[k] = true;
     }
-    if (f > 0) {
-      final dt = math.sqrt(dx * dx + dy * dy + dz * dz) * 60 / f;
+    // Un G0 de CNC va a la velocidad de la máquina, no al avance programado: se supone una.
+    final rate = !usesE && !extrude ? kAssumedRapidMmMin : f;
+    if (rate > 0) {
+      final dt = segLen * 60 / rate;
       curLayerSeconds += dt;
       toolSec[curTool] += dt;
       if (extrude) {
@@ -496,6 +504,10 @@ GcodeData parseGcode(
     if (kind == 'sub') subs[label] = li0;
   }
   final hasO = oInfo.isNotEmpty;
+  // ¿Extruye con E? Se decide antes de dibujar: lo anterior a la primera E es viaje.
+  for (var li0 = 0; li0 < starts.length && !usesE; li0++) {
+    usesE = _isMoveWithE(b, starts[li0], ends[li0]);
+  }
   final callStack = <(int, Map<String, double>)>[];
   final repeatLeft = <String, int>{};
   var arrived = false;
@@ -1056,8 +1068,19 @@ GcodeData parseGcode(
         case >= 81 && <= 89:
           gCode ??= g;
         default:
-          break; // G4, G54-G59, G154, G43, G40… no mueven la herramienta
+          // G4, G54-G59, G154, G43, G40… no mueven la herramienta. A partir de G200 solo
+          // se conocen los de Haas y Siemens: el resto se avisa (el control daría alarma).
+          if (g >= 200 && (g < 500 || g >= 800) && !const {234, 253, 254, 255, 266, 268, 269, 290, 291}.contains(g)) {
+            unknownG.add(g);
+            if (unknownGLine == 0) unknownGLine = lineNo;
+          }
       }
+    }
+    // Tabla de herramientas de la cabecera: «(T1 D=3. …)» en una línea propia.
+    if (!hasT && gs.isEmpty && paren != null) {
+      final m = RegExp(r'^\s*T(\d+)\b(.*)').firstMatch(paren);
+      final n = m == null ? -1 : int.parse(m.group(1)!);
+      if (n >= 0 && n < 32 && toolDiameterFromComment(m!.group(2)) != null) toolNames[n] ??= paren;
     }
     if (hasT && tNum >= 0 && tNum < 32) {
       if (paren != null) toolNames[tNum] = paren;
@@ -1246,6 +1269,17 @@ GcodeData parseGcode(
             continue;
           }
           final radius = math.sqrt(math.pow(a0 - ca, 2) + math.pow(b0 - cb, 2));
+          // Solo en XY: en un torno (G18) la X en diámetro daría falsas alarmas.
+          if (plane == 17) {
+            final slack = math.max(0.05, radius * 0.002);
+            final off = offA != null || offB != null
+                ? (math.sqrt(math.pow(a1 - ca, 2) + math.pow(b1 - cb, 2)) - radius).abs()
+                : math.sqrt(math.pow(a1 - a0, 2) + math.pow(b1 - b0, 2)) / 2 - (cr! * unit).abs();
+            if (off > slack) {
+              badArcs++;
+              if (badArcLine == 0) badArcLine = lineNo;
+            }
+          }
           var s0 = math.atan2(b0 - cb, a0 - ca),
               s1 = math.atan2(b1 - cb, a1 - ca);
           var sweep = s1 - s0;
@@ -1344,10 +1378,14 @@ GcodeData parseGcode(
               cutMm: cutMm,
               rapidPlunges: rapidPlunges,
               firstPlungeLine: firstPlungeLine,
+              badArcs: badArcs,
+              badArcLine: badArcLine,
+              unknownG: unknownG.toList(),
+              unknownGLine: unknownGLine,
               spindleMin: spMin.isInfinite ? 0 : spMin,
               spindleMax: spMax,
-              envMin: envMin,
-              envMax: envMax,
+              envMin: [for (final v in envMin) v.isFinite ? v : 0],
+              envMax: [for (final v in envMax) v.isFinite ? v : 0],
               units: units,
               coolant: coolant,
               lineCount: lineNo,
@@ -1442,4 +1480,23 @@ void _captureMeta(
     return;
   }
   meta.putIfAbsent(key, () => value);
+}
+
+/// Línea con un movimiento G0–G3 que lleva palabra E.
+bool _isMoveWithE(Uint8List b, int from, int to) {
+  bool digit(int i) => i < to && b[i] >= 0x30 && b[i] <= 0x39;
+  var move = false, e = false;
+  for (var i = from; i < to && b[i] != 0x3B /* ; */ && b[i] != 0x28 /* ( */; i++) {
+    final c = b[i] | 0x20;
+    if (c == 0x67 /* g */ && digit(i + 1)) {
+      var j = i + 1, n = 0;
+      while (digit(j)) {
+        n = n * 10 + b[j++] - 0x30;
+      }
+      if (n <= 3 && !(j < to && b[j] == 0x2E)) move = true;
+    } else if (c == 0x65 /* e */ && i + 1 < to) {
+      e = e || digit(i + 1) || b[i + 1] == 0x2D || b[i + 1] == 0x2B || b[i + 1] == 0x2E;
+    }
+  }
+  return move && e;
 }

@@ -3,6 +3,7 @@ package app.datum.datum
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
@@ -11,6 +12,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.util.concurrent.Executors
 
 /// FileProvider propio para que no choque con el de ningún plugin.
 class SalidaProvider : FileProvider()
@@ -21,6 +23,25 @@ class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var pending: String? = null
     private var asked = false
+    private var restored = false
+    /// El archivo a la vista: si Android cierra la app en segundo plano, al volver se reabre.
+    private var current: String? = null
+    private val copier = Executors.newSingleThreadExecutor()
+    @Volatile private var latest = 0
+    @Volatile private var delivered: File? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        restored = savedInstanceState != null
+        current = savedInstanceState?.getString("abierto")?.takeIf { File(it).exists() }
+        pending = current
+        delivered = current?.let { File(it) }
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("abierto", current)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -33,6 +54,10 @@ class MainActivity : FlutterActivity() {
                     asked = true
                     result.success(p)
                 }
+                "current" -> {
+                    current = call.arguments as String?
+                    result.success(null)
+                }
                 "render" -> render(call.arguments as Map<*, *>, result)
                 "share" -> try {
                     share(call.argument("name")!!, call.argument("mime")!!, call.argument("bytes")!!)
@@ -43,7 +68,9 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
-        handle(intent, initial = true)
+        // Si Android rehace la pantalla (o se vuelve desde Recientes), el primer archivo ya se trató.
+        val old = restored || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        if (!old) handle(intent, initial = true)
     }
 
     private fun render(args: Map<*, *>, result: MethodChannel.Result) {
@@ -84,30 +111,42 @@ class MainActivity : FlutterActivity() {
         }
         if (uri == null) return
         i?.action = null
-        Thread {
-            val path = copyToCache(uri)
+        pending = null // un archivo nuevo manda sobre el que se iba a reabrir
+        val n = ++latest
+        // Las copias van de una en una; si llega otro archivo, el anterior ya no se abre.
+        copier.execute {
+            val file = copyToCache(uri)
             Handler(Looper.getMainLooper()).post {
-                if (path == null) return@post
+                if (n != latest) return@post
+                delivered = file
                 // Si Dart ya preguntó mientras se copiaba (archivo grande), se le envía.
-                if (initial && !asked) pending = path else channel?.invokeMethod("open", path)
+                if (initial && !asked) pending = file.path else channel?.invokeMethod("open", file.path)
             }
-        }.start()
+        }
     }
 
-    private fun copyToCache(uri: Uri): String? = try {
+    /// Devuelve siempre una ruta: si no se pudo copiar, no existe y la app avisa al abrirla.
+    private fun copyToCache(uri: Uri): File {
         var name = uri.lastPathSegment?.substringAfterLast('/') ?: "archivo"
-        contentResolver.query(uri, null, null, null, null)?.use { c ->
-            val k = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (k >= 0 && c.moveToFirst()) c.getString(k)?.let { name = it }
+        runCatching {
+            contentResolver.query(uri, null, null, null, null)?.use { c ->
+                val k = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (k >= 0 && c.moveToFirst()) c.getString(k)?.let { name = it }
+            }
         }
         name = name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
         val dir = File(cacheDir, "compartido")
-        dir.deleteRecursively()
-        dir.mkdirs()
-        val out = File(dir, name)
-        contentResolver.openInputStream(uri)?.use { inp -> out.outputStream().use { inp.copyTo(it) } }
-        out.path
-    } catch (e: Exception) {
-        null
+        // El archivo abierto no se borra: puede estar leyéndose todavía.
+        val keep = delivered?.parentFile
+        dir.listFiles()?.filter { it != keep }?.forEach { it.deleteRecursively() }
+        val sub = File(dir, System.currentTimeMillis().toString())
+        sub.mkdirs()
+        val out = File(sub, name)
+        try {
+            contentResolver.openInputStream(uri)?.use { inp -> out.outputStream().use { inp.copyTo(it) } }
+        } catch (e: Exception) {
+            out.delete()
+        }
+        return out
     }
 }

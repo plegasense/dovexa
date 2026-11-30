@@ -99,6 +99,10 @@ class CncTool {
   final String? comment;
 }
 
+/// Velocidad que se supone a los movimientos en rápido (G0) para estimar el tiempo:
+/// el programa no la dice.
+const kAssumedRapidMmMin = 10000.0;
+
 /// Lo que un operario de CNC revisa antes de cargar el programa en la máquina.
 class CncStats {
   CncStats({
@@ -120,6 +124,10 @@ class CncStats {
     this.wcsCount = 0,
     this.toolSeconds = const [],
     this.toolCutMm = const [],
+    this.badArcs = 0,
+    this.badArcLine = 0,
+    this.unknownG = const [],
+    this.unknownGLine = 0,
   });
   final List<CncTool> tools;
   final double rapidMm, cutMm;
@@ -147,6 +155,13 @@ class CncStats {
 
   /// Tiempo teórico y recorrido de corte de cada herramienta (índice = nº de T).
   final List<double> toolSeconds, toolCutMm;
+
+  /// Arcos (G2/G3 en XY) cuyo radio o centro no cuadran con sus extremos.
+  final int badArcs, badArcLine;
+
+  /// Códigos G que no se reconocen.
+  final List<int> unknownG;
+  final int unknownGLine;
 }
 
 /// Duración «1d 2h 3m 4s» → segundos.

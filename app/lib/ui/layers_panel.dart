@@ -51,10 +51,8 @@ class _LayersPanelState extends State<LayersPanel> {
                     size: 20,
                   ),
                   title: Text(g.name, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(
-                    g.vertexCount == 0
-                        ? tr('textos')
-                        : tr('{n} segmentos', {'n': g.vertexCount ~/ 2}),
+                  subtitle: g.vertexCount > 0 ? null : Text(
+                    tr('textos'),
                   ),
                   onTap: () {
                     setState(() => g.visible = !g.visible);

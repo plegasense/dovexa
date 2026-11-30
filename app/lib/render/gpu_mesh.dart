@@ -255,6 +255,7 @@ class DovexaRenderer {
     final eyeWorld = cam.eye;
 
     bool isSel(Instance i) => selected.contains(i.node);
+    var wire = mode == ViewMode.wireframe; // solo las pasadas de piezas opacas y translúcidas
 
     // Pieza con textura, color por vértice o transparencia (pipeline propio).
     void drawRich(
@@ -349,7 +350,7 @@ class DovexaRenderer {
       pass.bindTexture(nrmSlot, nrmT ?? DovexaRenderer._flatNormal(), sampler: smp);
       pass.bindTexture(occSlot, (isPbr ? texOf(mat!.occlusionTexture) : null) ?? DovexaRenderer._white(), sampler: smp);
       pass.bindTexture(emSlot, (isPbr ? texOf(mat!.emissiveTexture) : null) ?? DovexaRenderer._white(), sampler: smp);
-      gm.draw(pass);
+      wire ? gm.drawWire(pass) : gm.draw(pass);
     }
 
     void drawMesh(
@@ -382,6 +383,10 @@ class DovexaRenderer {
         ..setAll(44, [flat ? 1 : 0, 0, 0, 0]);
       pass.setPrimitiveType(gpu.PrimitiveType.triangle);
       pass.bindUniform(slot, host.emplace(ByteData.sublistView(u)));
+      if (wire) {
+        gm.drawWire(pass);
+        return;
+      }
       if (gm.ibuf != null) {
         gm.draw(pass, firstTri: firstTri, triCount: triCount);
         return;
@@ -402,9 +407,6 @@ class DovexaRenderer {
     pass.bindPipeline(_pipeline);
     pass.setDepthWriteEnable(true);
     pass.setDepthCompareOperation(gpu.CompareFunction.less);
-    pass.setPolygonMode(
-      mode == ViewMode.wireframe ? gpu.PolygonMode.line : gpu.PolygonMode.fill,
-    );
     final rich = <Instance>[];
     for (final inst in instances) {
       if (isRich(inst)) {
@@ -424,9 +426,6 @@ class DovexaRenderer {
       pass.bindPipeline(_rich);
       pass.setDepthWriteEnable(true);
       pass.setDepthCompareOperation(gpu.CompareFunction.less);
-      pass.setPolygonMode(
-        mode == ViewMode.wireframe ? gpu.PolygonMode.line : gpu.PolygonMode.fill,
-      );
       pass.setCullMode(gpu.CullMode.none);
       for (final inst in rich) {
         final blend = inst.part.material?.alphaMode == AlphaMode.blend;
@@ -467,11 +466,14 @@ class DovexaRenderer {
         }
         pass.setColorBlendEnable(false);
       }
+      pass.clearBindings(); // si no, las líneas y puntos de encima no se dibujan
       pass.bindPipeline(_pipeline);
       pass.setDepthWriteEnable(true);
       pass.setDepthCompareOperation(gpu.CompareFunction.less);
       pass.setPolygonMode(gpu.PolygonMode.fill);
     }
+
+    wire = false;
 
     // 1b) Tapa de la sección: las caras traseras que asoman por el corte se pintan planas.
     if (opt.clip != null && opt.capClip && mode == ViewMode.shaded) {
@@ -925,6 +927,37 @@ class GpuMesh {
       wide ? gpu.IndexType.int32 : gpu.IndexType.int16,
     );
     pass.drawIndexed(count);
+  }
+
+  gpu.DeviceBuffer? _wire;
+
+  /// Aristas de los triángulos como líneas: muchas GPU de móvil (p. ej. Mali) no saben
+  /// dibujar triángulos en modo línea y los rellenan.
+  void drawWire(gpu.RenderPass pass) {
+    final tris = (source.indices?.length ?? vertexCount) ~/ 3;
+    if (tris == 0) return;
+    var buf = _wire;
+    if (buf == null) {
+      final idx = source.indices;
+      final out = Uint32List(tris * 6);
+      for (var t = 0, o = 0; t < tris; t++) {
+        for (var k = 0; k < 3; k++) {
+          final a = t * 3 + k, b = t * 3 + (k + 1) % 3;
+          out[o++] = idx?[a] ?? a;
+          out[o++] = idx?[b] ?? b;
+        }
+      }
+      buf = _wire = gpu.gpuContext.createDeviceBufferWithCopy(ByteData.sublistView(out));
+    }
+    pass.setPrimitiveType(gpu.PrimitiveType.line);
+    pass.bindVertexBuffer(
+      gpu.BufferView(vbuf, offsetInBytes: 0, lengthInBytes: vertexCount * stride),
+    );
+    pass.bindIndexBuffer(
+      gpu.BufferView(buf, offsetInBytes: 0, lengthInBytes: tris * 24),
+      gpu.IndexType.int32,
+    );
+    pass.drawIndexed(tris * 6);
   }
 }
 

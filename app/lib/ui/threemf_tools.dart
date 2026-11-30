@@ -32,7 +32,8 @@ class ThreeMfController extends ChangeNotifier {
   ThreeMfController(this.scene, this.project, this.path) {
     options.edges = false;
     _index(scene.root);
-    plate = project.plates.length > 1 ? -1 : (project.plates.isEmpty ? -1 : 0);
+    _measureObjects();
+    plate =project.plates.length > 1 ? -1 : (project.plates.isEmpty ? -1 : 0);
     apply(notify: false);
     _buildLod();
   }
@@ -106,7 +107,25 @@ class ThreeMfController extends ChangeNotifier {
     }
   }
 
-  /// Versión simplificada de la escena (≈120 mil triángulos) para girar proyectos enormes.
+  /// El lector mide girando la caja de cada malla, lo que agranda las piezas
+  /// giradas: aquí se miden vértice a vértice.
+  void _measureObjects() {
+    final all = scene.instances(onlyVisible: false);
+    for (final o in project.objects) {
+      var list = [
+        for (final i in all)
+          if (i.node.tag case [_kPart, final obj, ...] when obj == o.index) i,
+      ];
+      final normal = [for (final i in list) if (i.node.tag![2] == TmfRole.normal.index) i];
+      if (normal.isNotEmpty) list = normal;
+      if (list.isEmpty) continue;
+      final b = Scene.boundsOfInstances(list);
+      o.min = b.min;
+      o.max = b.max;
+    }
+  }
+
+  /// Versión simplificada de la escena(≈120 mil triángulos) para girar proyectos enormes.
   Scene? get lodScene => _lod?.scene;
   LodScene? _lod;
 
@@ -759,7 +778,7 @@ Future<void> showTmfFilamentsSheet(
             ),
           );
         }
-        if (plate == null || !plate.sliced) {
+        if (p.filaments.isNotEmpty && (plate == null || !plate.sliced)) {
           kids.add(
             Padding(
               padding: const EdgeInsets.only(top: 10),

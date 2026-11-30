@@ -103,7 +103,7 @@ class _HomeViewState extends State<HomeView>
           padding: const EdgeInsets.all(12),
           child: Glass(
             radius: 26,
-            color: const Color(0xE6101B1F),
+            color: const Color(0xFF101B1F),
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
             child: Column(
               mainAxisSize: MainAxisSize.min,

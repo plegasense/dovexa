@@ -74,7 +74,21 @@ class FitResult {
 class StlController extends ChangeNotifier {
   StlController(this.mesh, this.meta, this.name) {
     options.edges = false;
+    // La impresora, el material y el relleno de la última vez.
+    final p = Units.printPrefs;
+    final b = kBeds.indexWhere((e) => e.name == p['bed']);
+    if (b >= 0) bed = b;
+    final m = kPrintMaterials.indexWhere((e) => e.$1 == p['material']);
+    if (m >= 0) material = m;
+    final f = p['infill'];
+    if (f is num) infill = f.toDouble().clamp(0.0, 1.0);
   }
+
+  void savePrint() => Units.setPrint({
+    'bed': kBeds[bed].name,
+    'material': kPrintMaterials[material].$1,
+    'infill': infill,
+  });
   final Mesh mesh;
   final StlMeta? meta;
   final String name;
@@ -396,6 +410,18 @@ class StlController extends ChangeNotifier {
   // ---- Cama
 
   BedPreset get bedPreset => kBeds[bed];
+
+  /// Caja que encierra la pieza y el volumen de la impresora dibujado a su alrededor.
+  Bounds get bedViewBounds {
+    final b = bedPreset;
+    final m = mesh.bounds;
+    final cx = m.center[0], cy = m.center[1];
+    final hx = b.x / 2 / scale, hy = b.y / 2 / scale, hz = b.z / scale;
+    return Bounds(
+      [math.min(m.min[0], cx - hx), math.min(m.min[1], cy - hy), m.min[2]],
+      [math.max(m.max[0], cx + hx), math.max(m.max[1], cy + hy), math.max(m.max[2], m.min[2] + hz)],
+    );
+  }
 
   /// Las seis orientaciones que dejan un eje hacia arriba, de la mejor a la peor.
   List<FitResult> get fits {
@@ -790,44 +816,37 @@ class StlController extends ChangeNotifier {
 
 // ---------------------------------------------------------------- hojas
 
+/// Hoja sin barrera: la pinta el visor a un lado y el modelo se sigue viendo y moviendo.
+final ValueNotifier<Widget?> sidePanel = ValueNotifier(null);
+
 Future<void> dovexaSheet(BuildContext context, Widget child, {bool seeThrough = false}) {
-  Widget body(BuildContext ctx) => SafeArea(
-    child: Padding(
-      padding: const EdgeInsets.all(12),
-      child: Align(
-        alignment: seeThrough ? Alignment.bottomCenter : Alignment.center,
-        heightFactor: seeThrough ? 1 : null,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: 640,
-            maxHeight: MediaQuery.of(ctx).size.height * (seeThrough ? 0.34 : 0.86),
-          ),
-          child: Glass(
-            radius: 26,
-            color: const Color(0xF2101B1F),
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
-            child: child,
-          ),
-        ),
-      ),
-    ),
-  );
-  // Hoja sin barrera: el modelo sigue visible y se puede mover mientras se ajusta.
-  final scaffold = seeThrough ? Scaffold.maybeOf(context) : null;
-  if (scaffold != null) {
-    return scaffold
-        .showBottomSheet(
-          (ctx) => body(ctx),
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-        )
-        .closed;
+  if (seeThrough) {
+    sidePanel.value = child;
+    return Future.value();
   }
   return showModalBottomSheet<void>(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
-    builder: body,
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Align(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 640,
+              maxHeight: MediaQuery.of(ctx).size.height * 0.86,
+            ),
+            child: Glass(
+              radius: 26,
+              color: const Color(0xFF101B1F),
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 }
 
@@ -861,7 +880,7 @@ Widget sheetRow(String k, String v, {Color? color}) => Padding(
       const SizedBox(width: 16),
       Expanded(
         child: Text(
-          v,
+          Units.keep(v),
           textAlign: TextAlign.right,
           style: TextStyle(
             fontWeight: FontWeight.w600,
@@ -1181,7 +1200,6 @@ Future<void> showMeshReviewSheet(
                     tr('El archivo trae color por triángulo'),
                   ),
               ],
-              sheetRow(tr('Revisión'), '${r.milliseconds} ms'),
             ],
           ),
         );
@@ -1243,6 +1261,7 @@ Future<void> showPrintSheet(BuildContext context, StlController c) {
                       selected: c.material == i,
                       onSelected: (_) {
                         c.material = i;
+                        c.savePrint();
                         c.refresh();
                       },
                     ),
@@ -1267,6 +1286,7 @@ Future<void> showPrintSheet(BuildContext context, StlController c) {
                         c.infill = v;
                         c.refresh();
                       },
+                      onChangeEnd: (_) => c.savePrint(),
                     ),
                   ),
                   ConstrainedBox(
@@ -1316,6 +1336,7 @@ Future<void> showPrintSheet(BuildContext context, StlController c) {
                       selected: c.bed == i,
                       onSelected: (_) {
                         c.bed = i;
+                        c.savePrint();
                         c.refreshOverlays();
                         c.refresh();
                       },
@@ -1360,15 +1381,18 @@ Future<void> showPrintSheet(BuildContext context, StlController c) {
                       ),
                     ),
                   ),
-                  Switch(
-                    value: c.showBed,
-                    onChanged: (v) {
-                      c.showBed = v;
-                      c.refreshOverlays();
-                      c.refresh();
-                    },
-                  ),
                 ],
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(tr('Cama y volumen de impresión')),
+                value: c.showBed,
+                onChanged: (v) {
+                  c.showBed = v;
+                  c.refreshOverlays();
+                  c.refresh();
+                },
               ),
               sheetLabel(tr('MEJOR ORIENTACIÓN PARA IMPRIMIR')),
               ..._orientationRows(c),

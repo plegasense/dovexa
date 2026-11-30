@@ -14,6 +14,7 @@ const char* dovexa_part_name(const DovexaScene*, int) { return ""; }
 long long dovexa_part_vertex_count(const DovexaScene*, int) { return 0; }
 const float* dovexa_part_vertices(const DovexaScene*, int) { return nullptr; }
 unsigned int dovexa_part_color(const DovexaScene*, int) { return 0; }
+int dovexa_part_bounds(const DovexaScene*, int, double*) { return 0; }
 int dovexa_node_count(const DovexaScene*) { return 0; }
 const char* dovexa_node_name(const DovexaScene*, int) { return ""; }
 int dovexa_node_parent(const DovexaScene*, int) { return -1; }

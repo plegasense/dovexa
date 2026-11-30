@@ -35,6 +35,8 @@ DOVEXA_API const char* dovexa_part_material(const DovexaScene* s, int part, doub
 DOVEXA_API long long dovexa_part_vertex_count(const DovexaScene* s, int part);
 DOVEXA_API const float* dovexa_part_vertices(const DovexaScene* s, int part);
 DOVEXA_API unsigned int dovexa_part_color(const DovexaScene* s, int part);  // 0xAARRGGBB, 0 = sin color
+// Caja exacta de la pieza (min x y z, max x y z). Devuelve 0 si no se pudo calcular.
+DOVEXA_API int dovexa_part_bounds(const DovexaScene* s, int part, double* out6);
 
 // Árbol de ensamblaje, en orden de recorrido (el padre siempre va antes que el hijo).
 DOVEXA_API int dovexa_node_count(const DovexaScene* s);

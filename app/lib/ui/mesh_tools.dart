@@ -643,7 +643,6 @@ class _ReviewBlock extends StatelessWidget {
                   'n': fmtNum(r.volume.abs(), d: 3),
                 }),
               ),
-            sheetRow(tr('Revisado en'), '${r.milliseconds} ms'),
           ],
         );
       },
@@ -704,32 +703,7 @@ Future<void> showMeshPartsSheet(
                 // encuadra la pieza en su posición actual
                 for (final i in c.scene.instances(onlyVisible: false)) {
                   if (i.node == n) {
-                    final b = m.bounds;
-                    final mn = vm.Vector3(b.min[0], b.min[1], b.min[2]),
-                        mx = vm.Vector3(b.max[0], b.max[1], b.max[2]);
-                    final pts = [
-                      for (var k = 0; k < 8; k++)
-                        i.world.transformed3(
-                          vm.Vector3(
-                            (k & 1) == 0 ? mn.x : mx.x,
-                            (k & 2) == 0 ? mn.y : mx.y,
-                            (k & 4) == 0 ? mn.z : mx.z,
-                          ),
-                        ),
-                    ];
-                    final lo = [
-                      for (var a = 0; a < 3; a++)
-                        pts
-                            .map((p) => p.storage[a])
-                            .reduce((x, y) => x < y ? x : y),
-                    ];
-                    final hi = [
-                      for (var a = 0; a < 3; a++)
-                        pts
-                            .map((p) => p.storage[a])
-                            .reduce((x, y) => x > y ? x : y),
-                    ];
-                    onFocus(Bounds(lo, hi));
+                    onFocus(Scene.boundsOfInstances([i]));
                     Navigator.of(ctx).pop();
                     return;
                   }
@@ -885,6 +859,7 @@ Future<void> showMeshFileSectionSheet(
         ],
       ),
     ),
+    seeThrough: true,
   );
 }
 
@@ -949,6 +924,7 @@ Future<void> showTmfSectionSheet(BuildContext context, ThreeMfController c) {
         ],
       ),
     ),
+    seeThrough: true,
   );
 }
 

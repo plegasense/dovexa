@@ -205,7 +205,7 @@ Future<void> _sheet(BuildContext context, Widget child) {
         padding: const EdgeInsets.all(12),
         child: Glass(
           radius: 26,
-          color: const Color(0xEB101B1F),
+          color: const Color(0xFF101B1F),
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
           child: child,
         ),
@@ -320,7 +320,7 @@ Future<void> showCutSheet(BuildContext context, DrawingController c) {
                   onPressed: () async {
                     final base = c.doc.name.replaceAll(RegExp(r'\.[^.]*$'), '');
                     final bytes = writeDxf(c.doc, layers: c.included, shapes: c.shapes, insUnits: c.chosenInsUnits);
-                    await FilePicker.saveFile(fileName: '$base.dxf', bytes: bytes);
+                    await FilePicker.saveFile(fileName: '${base}_cut.dxf', bytes: bytes);
                   },
                 ),
               ),

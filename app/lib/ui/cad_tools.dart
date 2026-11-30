@@ -14,6 +14,7 @@ import '../render/camera.dart';
 import '../render/gpu_mesh.dart';
 import '../render/picking.dart';
 import 'glass.dart';
+import 'stl_tools.dart' show dovexaSheet, sidePanel;
 import 'theme.dart';
 import '../model/unit_system.dart';
 
@@ -205,6 +206,17 @@ class CadController extends ChangeNotifier {
     picks.clear();
     result = null;
     _syncHighlights();
+  }
+
+  /// Elige solo [e] (desde la lista de agujeros) y lo señala en el modelo.
+  void pickOnly(PickedEntity e) {
+    measuring = true;
+    picks
+      ..clear()
+      ..add(e);
+    result = null;
+    _syncHighlights();
+    notifyListeners();
   }
 
   List<Hole> holesOf(Part part) {
@@ -602,7 +614,7 @@ Future<void> _sheet(BuildContext context, Widget child) {
         padding: const EdgeInsets.all(12),
         child: Glass(
           radius: 26,
-          color: const Color(0xEB101B1F),
+          color: const Color(0xFF101B1F),
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
           child: child,
         ),
@@ -693,7 +705,7 @@ Future<void> showViewsSheet(
 
 /// Hoja de sección: eje, posición y sentido.
 Future<void> showSectionSheet(BuildContext context, CadController c) {
-  return _sheet(
+  return dovexaSheet(
     context,
     ListenableBuilder(
       listenable: c,
@@ -746,7 +758,7 @@ Future<void> showSectionSheet(BuildContext context, CadController c) {
                 TextButton(
                   onPressed: () {
                     c.clearSection();
-                    Navigator.of(ctx).pop();
+                    sidePanel.value = null;
                   },
                   child: Text(tr('Quitar sección')),
                 ),
@@ -756,12 +768,13 @@ Future<void> showSectionSheet(BuildContext context, CadController c) {
         ],
       ),
     ),
+    seeThrough: true,
   );
 }
 
 /// Hoja de explosión del conjunto.
 Future<void> showExplodeSheet(BuildContext context, CadController c) {
-  return _sheet(
+  return dovexaSheet(
     context,
     ListenableBuilder(
       listenable: c,
@@ -795,6 +808,7 @@ Future<void> showExplodeSheet(BuildContext context, CadController c) {
         ],
       ),
     ),
+    seeThrough: true,
   );
 }
 
@@ -893,7 +907,7 @@ Future<void> showInfoSheet(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _title(
-              parts.length == 1
+              parts.length == 1 && !parts.first.name.startsWith('Open CASCADE ')
                   ? parts.first.name
                   : (selected.isEmpty
                         ? c.scene.name

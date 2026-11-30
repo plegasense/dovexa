@@ -99,7 +99,6 @@ const Map<String, String> kEn_ui_main = {
   'Vista: color, tamaño y filtros': 'View: color, size and filters',
   // Paneles
   'Ninguna': 'None',
-  '{n} segmentos': '{n} segments',
   'Buscar por nombre': 'Search by name',
   'Árbol': 'Tree',
   'Lista de piezas': 'Parts list',
