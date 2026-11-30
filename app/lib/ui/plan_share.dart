@@ -53,7 +53,7 @@ class _ShareSheetState extends State<_ShareSheet> {
     if (kind == _Kind.dxf) {
       // Un momento para que se vea que está trabajando.
       await Future<void>.delayed(const Duration(milliseconds: 60));
-      return writeDxf(c.doc);
+      return writeDxf(c.doc, insUnits: c.units.chosenInsUnits);
     }
     final pxPerUnit = view.height / (2 * cam.distance * math.tan(cam.fovY / 2));
     final marks = _marks && c.saved.isNotEmpty;

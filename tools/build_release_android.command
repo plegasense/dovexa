@@ -18,6 +18,9 @@ python3 "$ROOT/tools/scrub_paths.py" "$B/third_party/_install/occt-android-arm64
 export GRADLE_USER_HOME=/Users/Shared/dovexa-gradle
 mkdir -p "$GRADLE_USER_HOME"
 cd "$B/app" || exit 1
+# La versión que se ve en Ajustes debe ser la de pubspec.yaml.
+V=$(sed -n 's/^version: *//p' pubspec.yaml)
+grep -qF "kAppVersion = '${V%+*} (${V#*+})'" lib/ui/licenses.dart || { echo "Error: kAppVersion (lib/ui/licenses.dart) no coincide con pubspec.yaml ($V)."; exit 1; }
 F="$ROOT/sdk/flutter/bin/flutter"; [ -x "$F" ] || F=flutter
 export DOVEXA_KEY_PROPERTIES="$ROOT/claves/key.properties"
 VER=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+/-/')

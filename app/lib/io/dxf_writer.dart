@@ -5,10 +5,12 @@ import 'dart:typed_data';
 import '../model/document.dart';
 import '../model/lines.dart';
 import '../model/shapes.dart';
+import 'svg_loader.dart' show kInsUnitsPt72, kInsUnitsPx96;
 
 /// Escribe un dibujo como DXF ASCII (AutoCAD 2007, que ya admite UTF-8 y color verdadero): líneas, círculos, arcos, polilíneas y textos,
-/// con una capa por capa del dibujo y su color. [layers] limita las capas que se exportan.
-Uint8List writeDxf(DrawingDocument doc, {Set<String>? layers, List<Shape>? shapes}) {
+/// con una capa por capa del dibujo y su color. [layers] limita las capas que se exportan e [insUnits]
+/// sustituye la unidad del modelo cuando se ha elegido otra a mano.
+Uint8List writeDxf(DrawingDocument doc, {Set<String>? layers, List<Shape>? shapes, int? insUnits}) {
   final out = StringBuffer();
   var handle = 0x30;
   String h() => (handle++).toRadixString(16).toUpperCase();
@@ -16,11 +18,16 @@ Uint8List writeDxf(DrawingDocument doc, {Set<String>? layers, List<Shape>? shape
     ..writeln(code.toString().padLeft(3))
     ..writeln(v);
   String num(double v) => v.isFinite ? v.toStringAsFixed(6) : '0';
+  // Una presentación está en unidades del papel.
+  var ins = doc.sheet < 0 ? insUnits ?? doc.insUnits : switch (doc.paperUnit) { 0 => 1, 1 => 4, _ => 0 };
+  // Los píxeles y puntos de un SVG no tienen código DXF: las longitudes se escriben en mm.
+  final k = switch (ins) { kInsUnitsPx96 => 25.4 / 96, kInsUnitsPt72 => 25.4 / 72, _ => 1.0 };
+  if (k != 1) ins = 4;
   // Un punto, devuelto a las coordenadas del archivo.
   final (ox, oy) = doc.lines.origin;
   void pt(double x, double y, [int code = 10]) {
-    g(code, num(x + ox));
-    g(code + 10, num(y + oy));
+    g(code, num((x + ox) * k));
+    g(code + 10, num((y + oy) * k));
   }
 
   final lines = doc.lines.unbroken;
@@ -61,8 +68,7 @@ Uint8List writeDxf(DrawingDocument doc, {Set<String>? layers, List<Shape>? shape
   g(9, r'$HANDSEED');
   g(5, 'FFFFFFF'); // por encima de cualquiera de los que se reparten
   g(9, r'$INSUNITS');
-  // Una presentación está en unidades del papel.
-  g(70, doc.sheet < 0 ? doc.insUnits : switch (doc.paperUnit) { 0 => 1, 1 => 4, _ => 0 });
+  g(70, ins);
   g(9, r'$EXTMIN');
   pt(b.min[0], b.min[1]);
   g(30, 0);
@@ -115,7 +121,7 @@ Uint8List writeDxf(DrawingDocument doc, {Set<String>? layers, List<Shape>? shape
       g(code + 10, y);
     }
     pt((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, 12);
-    g(40, num(math.max(1e-6, math.max(b.max[1] - b.min[1], (b.max[0] - b.min[0]) / 1.6) * 1.05)));
+    g(40, num(math.max(1e-6, math.max(b.max[1] - b.min[1], (b.max[0] - b.min[0]) / 1.6) * 1.05 * k)));
     g(41, 1.6);
   });
   table('LTYPE', '5', 3, () {
@@ -229,7 +235,7 @@ Uint8List writeDxf(DrawingDocument doc, {Set<String>? layers, List<Shape>? shape
         head('CIRCLE', 'AcDbCircle', s.group);
         pt(s.cx, s.cy);
         g(30, 0);
-        g(40, num(s.radius));
+        g(40, num(s.radius * k));
       case ShapeKind.arc:
         final a0 = math.atan2(s.pts[1] - s.cy, s.pts[0] - s.cx);
         final a1 = math.atan2(s.pts[(n - 1) * 2 + 1] - s.cy, s.pts[(n - 1) * 2] - s.cx);
@@ -247,7 +253,7 @@ Uint8List writeDxf(DrawingDocument doc, {Set<String>? layers, List<Shape>? shape
         head('ARC', 'AcDbCircle', s.group);
         pt(s.cx, s.cy);
         g(30, 0);
-        g(40, num(s.radius));
+        g(40, num(s.radius * k));
         g(100, 'AcDbArc');
         g(50, num(norm(st) * 180 / math.pi));
         g(51, num(norm(en) * 180 / math.pi));
@@ -283,10 +289,10 @@ Uint8List writeDxf(DrawingDocument doc, {Set<String>? layers, List<Shape>? shape
     head(paragraph ? 'MTEXT' : 'TEXT', paragraph ? 'AcDbMText' : 'AcDbText', gi, t.color);
     pt(t.x, t.y);
     g(30, 0);
-    g(40, num(t.height));
+    g(40, num(t.height * k));
     final narrowed = (t.widthFactor - 1).abs() > 1e-6;
     if (paragraph) {
-      g(41, num(t.wrapWidth));
+      g(41, num(t.wrapWidth * k));
       final row = switch (t.alignY) { TextAnchor.top => 0, TextAnchor.middle => 1, _ => 2 };
       g(71, row * 3 + t.alignX + 1);
       var rest = _unicode(t.text

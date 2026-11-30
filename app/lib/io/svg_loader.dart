@@ -14,6 +14,9 @@ import 'dxf_loader.dart';
 /// Código privado de «unidad» para dibujos sin tamaño físico: 1 unidad = 1 px a 96 ppp.
 const int kInsUnitsPx96 = 100;
 
+/// Como [kInsUnitsPx96], a 72 ppp. Ninguno de los dos es un código DXF: al exportar se pasan a mm.
+const int kInsUnitsPt72 = 101;
+
 const double _pxPerMm = 96 / 25.4;
 const int _kMaxElements = 3000000;
 

@@ -24,6 +24,7 @@ import 'stl_tools.dart'
     show dovexaSheet, fmtNum, sheetLabel, sheetRow, sheetTitle;
 import 'theme.dart';
 import '../model/unit_system.dart';
+import '../model/units.dart';
 
 /// Giro que lleva el eje vertical del archivo (`x`, `y` o `z`) al eje Z de Dovexa.
 vm.Matrix4 upMatrix(String up) => switch (up) {
@@ -222,19 +223,24 @@ class MeshFileController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// glTF fija la unidad (metros); OBJ, PLY, VRML y X3D no: sus cifras van sin unidad.
+  bool get metres => info.format.startsWith('glTF');
+
   String? get measureText {
     if (points.length < 2) return null;
     final d = points[1] - points[0];
-    String f(double v) => Units.len(v);
-    return tr(
-      'Distancia {d}  ·  ΔX {x}  ·  ΔY {y}  ·  ΔZ {z}   (unidades del archivo)',
-      {
-        'd': f(d.length),
-        'x': f(d.x.abs()),
-        'y': f(d.y.abs()),
-        'z': f(d.z.abs()),
-      },
-    );
+    String f(double v) => metres
+        ? Units.forFile(LengthUnit.m).length(v * 1000)
+        : fmtNum(v, d: 3);
+    final args = {
+      'd': f(d.length),
+      'x': f(d.x.abs()),
+      'y': f(d.y.abs()),
+      'z': f(d.z.abs()),
+    };
+    return metres
+        ? tr('Distancia {d}  ·  ΔX {x}  ·  ΔY {y}  ·  ΔZ {z}', args)
+        : tr('Distancia {d}  ·  ΔX {x}  ·  ΔY {y}  ·  ΔZ {z}   (unidades del archivo)', args);
   }
 
   void _lines() {
@@ -296,7 +302,12 @@ List<Widget> meshChips(MeshFileController c, Bounds b) {
   ];
   final e = [for (var k = 0; k < 3; k++) b.max[k] - b.min[k]];
   out.add(
-    InfoChip(Icons.straighten, '${_n(e[0])} × ${_n(e[1])} × ${_n(e[2])}'),
+    InfoChip(
+      Icons.straighten,
+      c.metres
+          ? Units.forFile(LengthUnit.m).dims([for (final v in e) v * 1000])
+          : '${_n(e[0])} × ${_n(e[1])} × ${_n(e[2])}',
+    ),
   );
   if (c.scene.textures.isNotEmpty) {
     out.add(

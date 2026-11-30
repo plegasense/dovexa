@@ -888,7 +888,7 @@ Widget sheetLabel(String t) => Padding(
 );
 
 String fmtNum(double v, {int d = 1}) {
-  final s = v.toStringAsFixed(d);
+  final s = v.toStringAsFixed(d).noNegZero;
   final parts = s.split('.');
   final ip = parts[0].replaceAllMapped(
     RegExp(r'\B(?=(\d{3})+(?!\d))'),

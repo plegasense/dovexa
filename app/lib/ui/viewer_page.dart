@@ -241,6 +241,12 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
   // Medición 2D
   bool _measuring = false;
   bool _needsFit = false;
+
+  /// Pantalla completa: sin cabecera ni barra, para dejarle todo el sitio al archivo.
+  bool _fullScreen = false;
+
+  /// La vista se ha movido a mano desde el último ajuste: al cambiar de pantalla no se toca.
+  bool _viewMoved = false;
   CadController? _cad;
   DrawingController? _draw;
   PlanController? _plan;
@@ -351,7 +357,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     // Una presentación se mide en la unidad de su papel; si no la dice, no se inventa.
     final paper = d.sheet >= 0;
     final u = paper ? _plan!.paperUnit : dc.unit;
-    final shown = u == null ? null : Units.forFile(u);
+    final shown = u == null ? null : (!paper && !dc.unitDeclared ? u : Units.forFile(u));
     // Dos decimales siempre: [LengthUnit.length] sumaría otros dos en pulgadas.
     final k = shown == null ? 1.0 : u!.mmPerUnit / shown.mmPerUnit;
     var size = '${LengthUnit.numText(s[0] * k, 2)} × ${LengthUnit.numText(s[1] * k, 2)}';
@@ -493,6 +499,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
       _hidden.clear();
       _chips = const [];
       _openedPath = null;
+      _fullScreen = false;
     });
   }
 
@@ -543,6 +550,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
       }
     } catch (_) {}
     setState(() {
+      if (!keepView) _fullScreen = _viewMoved = false;
       _loading = true;
       _loadingName = path.split('/').last;
       _loadingNote = note;
@@ -1625,6 +1633,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
 
   void _onScaleStart(ScaleStartDetails d) {
     _interactingNow = true;
+    _viewMoved = true;
     _cad?.options.interacting = true;
     _lastRot = 0;
     _lastFocal = d.focalPoint;
@@ -1873,7 +1882,20 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     _overlayTick.value++;
   }
 
+  void _toggleFullScreen() {
+    setState(() {
+      _fullScreen = !_fullScreen;
+      _repaint++;
+    });
+    _overlayTick.value++;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Solo en un plano cambia el encaje; el 3D se centra solo y conserva su vista.
+      if (mounted && !_viewMoved && _plan != null) _focusSelection();
+    });
+  }
+
   void _focusSelection() {
+    _viewMoved = false;
     final doc = _doc;
     if (doc is ModelDocument) {
       final scene = doc.scene;
@@ -1883,7 +1905,9 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
       if (list.isEmpty) return;
       cam.fit(Scene.boundsOfInstances(list));
     } else if (doc is DrawingDocument) {
-      doc.isPlan ? cam.fitPlane(doc.viewBounds, top: _coveredTop) : cam.fit(doc.viewBounds);
+      doc.isPlan
+          ? cam.fitPlane(doc.viewBounds, top: _coveredTop, margin: _fullScreen ? 1.15 : 1.4)
+          : cam.fit(doc.viewBounds);
     } else if (doc is ToolpathDocument) {
       cam.fit(doc.toolpath.fitBounds);
     } else if (doc is PointCloudDocument) {
@@ -1971,6 +1995,8 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
             _loadSeq++; // descarta el resultado de la carga en curso
             _loading = false;
           });
+        } else if (_fullScreen) {
+          _toggleFullScreen();
         } else if (!_leaveTool()) {
           _closeDoc();
         }
@@ -2046,7 +2072,8 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                   _open(p);
                 },
               ),
-            if (doc != null && !_planSearching) _header(doc),
+            // En pantalla completa la cabecera solo vuelve si es donde se lee la medida.
+            if (doc != null && !_planSearching && (!_fullScreen || _headerNeeded)) _header(doc),
             if (_planSearching && _plan != null)
               Positioned(
                 left: 12,
@@ -2060,7 +2087,26 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-            if (doc != null)
+            if (doc != null && _fullScreen)
+              Positioned(
+                right: 0,
+                top: 0,
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    child: Glass(
+                      radius: 18,
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: ToolButton(
+                        icon: Icons.fullscreen_exit_rounded,
+                        tooltip: tr('Salir de pantalla completa'),
+                        onTap: _toggleFullScreen,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (doc != null && !_fullScreen)
               Positioned(
                 right: 12,
                 top: MediaQuery.paddingOf(context).top + 8,
@@ -2222,7 +2268,8 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
         _viewport = Size(c.maxWidth, c.maxHeight);
         // La barra de herramientas ocupa unos 72 px a la derecha: el modelo se centra en el resto.
         cam.ndcShiftX =
-            ((_doc is ModelDocument || _doc is DrawingDocument) &&
+            (!_fullScreen &&
+                (_doc is ModelDocument || _doc is DrawingDocument) &&
                 c.maxWidth > 0)
             ? -(36 / c.maxWidth) * 2
             : 0;
@@ -2235,8 +2282,10 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
         }
         return Listener(
           onPointerSignal: (e) {
-            if (e is PointerScrollEvent)
+            if (e is PointerScrollEvent) {
+              _viewMoved = true;
               cam.zoom(e.scrollDelta.dy > 0 ? 0.9 : 1.1);
+            }
           },
           child: GestureDetector(
             onScaleStart: _onScaleStart,
@@ -2312,10 +2361,15 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     );
   }
 
+  /// En pantalla completa la cabecera vuelve mientras enseña algo: una medida o la pieza tocada.
+  bool get _headerNeeded =>
+      _selected.isNotEmpty || _measuring || _measure.isNotEmpty || _stl?.measuring == true || _mesh?.measuring == true || _tmf?.measuring == true;
+
   Widget _header(Document doc) {
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        // En pantalla completa deja libre la esquina del botón de salir.
+        padding: EdgeInsets.fromLTRB(12, 8, _fullScreen ? 76 : 12, 0),
         child: Align(
           alignment: Alignment.topLeft,
           child: Glass(
@@ -2349,6 +2403,14 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
+                    if (!_fullScreen) ...[
+                      const SizedBox(width: 4),
+                      ToolButton(
+                        icon: Icons.fullscreen_rounded,
+                        tooltip: tr('Pantalla completa'),
+                        onTap: _toggleFullScreen,
+                      ),
+                    ],
                   ],
                 ),
                 Padding(

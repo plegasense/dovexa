@@ -423,7 +423,7 @@ Future<void> showCloudViewSheet(BuildContext context, CloudController ctl) {
           ..add(
             RangeSlider(
               semanticFormatterCallback: (v) =>
-                  Units.mm(v),
+                  '${fmtNum((v + aOff) * uk, d: 2)}$unit',
               values: RangeValues(lo, hi),
               min: aMin,
               max: aMax > aMin ? aMax : aMin + 1,
@@ -477,7 +477,8 @@ Future<void> showCloudInfoSheet(BuildContext context, PointCloud c) {
   final uk = Units.cloudFactor(i);
   String coord(List<double>? v) => v == null
       ? '—'
-      : '${fmtNum(v[0], d: 2)}, ${fmtNum(v[1], d: 2)}, ${fmtNum(v[2], d: 2)}';
+      // En geográficas la altura no va en grados: no se pone unidad a la terna.
+      : '${fmtNum(v[0] * uk, d: 2)}, ${fmtNum(v[1] * uk, d: 2)}, ${fmtNum(v[2] * uk, d: 2)}${i.geographic ? '' : u}';
   final rows = <Widget>[
     sheetTitle(i.format, sub: i.pointFormat),
     sheetRow(

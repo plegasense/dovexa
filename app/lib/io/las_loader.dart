@@ -160,7 +160,14 @@ void readCrs(LasHeader h, CloudInfo info) {
     final au = RegExp(r'AUTHORITY\["EPSG","(\d+)"\]\s*\]\s*$').firstMatch(wkt) ??
         RegExp(r'ID\["EPSG",(\d+)\]\s*\]\s*$').firstMatch(wkt);
     if (au != null) epsg = int.tryParse(au.group(1)!);
-    final u = RegExp(r'(?:UNIT|LENGTHUNIT)\["([^"]+)",\s*([\d.eE+-]+)').allMatches(wkt).toList();
+    // En un sistema compuesto manda la unidad horizontal: la vertical va detrás y puede ser otra.
+    var flat = wkt;
+    if (wkt.startsWith('COMPD_CS') || wkt.startsWith('COMPOUNDCRS')) {
+      final v = wkt.indexOf(RegExp(r'VERT_CS|VERTCRS|VERTICALCRS'));
+      if (v > 0) flat = wkt.substring(0, v);
+      geographic = !flat.contains(RegExp(r'PROJCS|PROJCRS|PROJECTEDCRS')) && flat.contains(RegExp(r'GEOGCS|GEOGCRS|GEODCRS'));
+    }
+    final u = RegExp(r'(?:UNIT|LENGTHUNIT)\["([^"]+)",\s*([\d.eE+-]+)').allMatches(flat).toList();
     if (u.isNotEmpty && !geographic) {
       final f = double.tryParse(u.last.group(2)!);
       if (f != null) {
@@ -191,13 +198,49 @@ void readCrs(LasHeader h, CloudInfo info) {
         info.unit = tr('ft EE. UU.');
         info.mmPerUnit = 1000 * 1200 / 3937;
       default:
-        if (epsg != null && _metricEpsg(epsg)) {
+        if (epsg != null && _inRanges(_usFootEpsg, epsg)) {
+          info.unit = tr('ft EE. UU.');
+          info.mmPerUnit = 1000 * 1200 / 3937;
+        } else if (epsg != null && _inRanges(_footEpsg, epsg)) {
+          info.unit = 'ft';
+          info.mmPerUnit = 304.8;
+        } else if (epsg != null && _metricEpsg(epsg)) {
           info.unit = 'm';
           info.mmPerUnit = 1000;
         }
     }
   }
 }
+
+// EPSG proyectados (NAD27/NAD83) en pies, según el registro que trae PROJ 4.9.3.
+const _footEpsg =
+    '2222-2224 2251-2253 2256 2265-2266 2269-2270 2273 2280-2282 2867-2869 2896-2898 2901 2909-2910 2913-2914 '
+    '2921-2923 2992 2994 3080 3359 3361 3479 3481 3483 3588 3590 3593 3605 3634 3636 3644 3646 3648 3656 3676 '
+    '3679 3682 5588 6405 6407 6409 6494 6496 6499 6515 6545 6547 6557 6559 6561 6570 6785 6787 6789 6791 6793 '
+    '6795 6797 6799 6801 6803 6805 6807 6809 6811 6813 6815 6817 6819 6821 6823 6825 6827 6829 6831 6833 6835 '
+    '6837 6839 6841 6843 6845 6847 6849 6851 6853 6855 6857 6859 6861 6863 6868 6885 6887 7119-7127';
+const _usFootEpsg =
+    '2204 2225-2250 2254-2255 2257-2264 2267-2268 2271-2272 2274-2279 2283-2289 2870-2895 2899-2900 2902-2908 '
+    '2911-2912 2915-2920 2924-2930 2964-2968 3089 3091 3363 3365 3404 3417-3438 3441-3446 3451-3459 3485 3487 '
+    '3490 3492 3494 3496 3498 3500 3502 3504 3506 3508 3510 3512 3515 3517 3519 3521 3523 3525 3527 3529 3531 '
+    '3533 3535 3537 3539 3541 3543 3545 3547 3549 3551 3553 3560 3566-3570 3582 3584 3586 3598 3600 3608 3610 '
+    '3612 3614 3616 3618 3620 3622 3624 3626 3628 3630 3632 3640 3642 3650 3652 3654 3658 3660 3662 3664 3668 '
+    '3670 3672 3674 3677 3680 3683 3686 3688 3690 3692 3696 3698 3700 3728-3739 3753-3760 4217 4399-4413 '
+    '4418-4433 4438-4439 4455-4457 5623-5625 5646 5654-5655 6411 6413 6416 6418 6420 6422 6424 6426 6428 6430 '
+    '6432 6434 6436 6438 6441 6443 6445 6447 6449 6451 6453 6455 6457 6459 6461 6463 6465 6467 6469 6471 6473 '
+    '6475 6477 6479 6484 6486 6488 6490 6492 6501 6503 6505 6507 6510 6517 6519 6521 6523 6525 6527 6529 6531 '
+    '6533 6535 6537 6539 6541 6543 6549 6551 6553 6555 6563 6565 6568 6572 6574 6576 6578 6582 6584 6586 6588 '
+    '6590 6593 6595 6597 6599 6601 6603 6605 6607 6609 6612 6614 6616 6618 6625-6627 6633 6880 6923 6925 6997 '
+    '7057-7070 7128 7132 7258 7260 7262 7264 7266 7268 7270 7272 7274 7276 7278 7280 7282 7284 7286 7288 7290 '
+    '7292 7294 7296 7298 7300 7302 7304 7306 7308 7310 7312 7314 7316 7318 7320 7322 7324 7326 7328 7330 7332 '
+    '7334 7336 7338 7340 7342 7344 7346 7348 7350 7352 7354 7356 7358 7360 7362 7364 7366 7368 7370 7407 '
+    '7587-7645 26729-26760 26766-26787 26791-26799 26847-26870 32001-32003 32005-32031 32033-32058 32064-32067 '
+    '32074-32077 32099 32164-32167';
+
+bool _inRanges(String ranges, int e) => ranges.split(' ').any((r) {
+  final p = r.split('-');
+  return e >= int.parse(p.first) && e <= int.parse(p.last);
+});
 
 bool _metricEpsg(int e) =>
     (e >= 32601 && e <= 32760) ||

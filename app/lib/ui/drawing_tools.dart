@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../io/dxf_writer.dart';
+import '../io/svg_loader.dart' show kInsUnitsPt72;
 import '../l10n/l10n.dart';
 import '../model/document.dart';
 import '../model/drawing_stats.dart';
@@ -39,16 +40,27 @@ class DrawingController extends ChangeNotifier {
   List<Shape>? _shapes;
   DrawingAnalysis? _analysis;
 
-  static LengthUnit? _unitOfIns(int code) => switch (code) {
-    1 => LengthUnit.inch,
-    2 => LengthUnit.foot,
-    4 => LengthUnit.mm,
-    5 => LengthUnit.cm,
-    6 => LengthUnit.m,
-    13 => LengthUnit.um,
-    100 => LengthUnit.px96,
-    _ => null,
+  /// Códigos $INSUNITS (100 es propio: píxeles de un SVG).
+  static const _insUnits = {
+    1: LengthUnit.inch, 2: LengthUnit.foot, 3: LengthUnit.mile, 4: LengthUnit.mm, 5: LengthUnit.cm,
+    6: LengthUnit.m, 7: LengthUnit.km, 8: LengthUnit.microinch, 9: LengthUnit.mil, 10: LengthUnit.yard,
+    11: LengthUnit.angstrom, 12: LengthUnit.nm, 13: LengthUnit.um, 14: LengthUnit.dm, 15: LengthUnit.dam,
+    16: LengthUnit.hm, 17: LengthUnit.gigametre, 18: LengthUnit.au, 19: LengthUnit.lightYear,
+    20: LengthUnit.parsec, 21: LengthUnit.usFoot, 22: LengthUnit.usInch, 23: LengthUnit.usYard,
+    24: LengthUnit.usMile, 100: LengthUnit.px96,
   };
+
+  static LengthUnit? _unitOfIns(int code) => _insUnits[code];
+
+  /// Código $INSUNITS de la unidad elegida a mano (0 si no tiene); null si vale la del archivo.
+  int? get chosenInsUnits {
+    if (!unitDeclared || identical(unit, _unitOfIns(doc.insUnits))) return null;
+    if (identical(unit, LengthUnit.pt72)) return kInsUnitsPt72;
+    for (final e in _insUnits.entries) {
+      if (identical(e.value, unit)) return e.key;
+    }
+    return 0;
+  }
 
   List<Shape> get shapes => _shapes ??= buildShapes(doc.lines);
 
@@ -64,7 +76,8 @@ class DrawingController extends ChangeNotifier {
   String area(double v) => displayUnit.area(v * unit.mmPerUnit * unit.mmPerUnit);
 
   /// Unidad con la que se muestran las medidas: la del archivo; en imperial, las métricas pasan a pulgadas.
-  LengthUnit get displayUnit => Units.forFile(unit);
+  /// En un plano sin unidad los números se enseñan tal cual: no hay nada que convertir.
+  LengthUnit get displayUnit => !unitDeclared && doc.isPlan ? unit : Units.forFile(unit);
 
   bool get unitFromFile => _unitOfIns(doc.insUnits) != null;
 
@@ -306,7 +319,7 @@ Future<void> showCutSheet(BuildContext context, DrawingController c) {
                   label: Text(tr('Guardar DXF de las capas marcadas')),
                   onPressed: () async {
                     final base = c.doc.name.replaceAll(RegExp(r'\.[^.]*$'), '');
-                    final bytes = writeDxf(c.doc, layers: c.included, shapes: c.shapes);
+                    final bytes = writeDxf(c.doc, layers: c.included, shapes: c.shapes, insUnits: c.chosenInsUnits);
                     await FilePicker.saveFile(fileName: '$base.dxf', bytes: bytes);
                   },
                 ),
@@ -384,13 +397,17 @@ List<Widget> _unitChoice(DrawingController c) => [
   Wrap(
     spacing: 8,
     children: [
-      for (final u in c.doc.insUnits == 100
-          ? [LengthUnit.px96, LengthUnit.pt72, LengthUnit.mm, LengthUnit.inch]
-          : [LengthUnit.mm, LengthUnit.cm, LengthUnit.m, LengthUnit.inch])
+      for (final u in <LengthUnit>{
+        // La del archivo, si no está entre las de siempre.
+        ?DrawingController._unitOfIns(c.doc.insUnits),
+        ...c.doc.insUnits == 100
+            ? [LengthUnit.px96, LengthUnit.pt72, LengthUnit.mm, LengthUnit.inch]
+            : [LengthUnit.mm, LengthUnit.cm, LengthUnit.m, LengthUnit.inch],
+      })
         ChoiceChip(
           label: Text(u.name),
           // En un plano sin unidad no se marca ninguna hasta que se elija.
-          selected: (c.unitDeclared || !c.doc.isPlan) && c.unit.symbol == u.symbol,
+          selected: (c.unitDeclared || !c.doc.isPlan) && identical(c.unit, u),
           onSelected: (_) => c.setUnit(u),
         ),
     ],

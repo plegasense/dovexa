@@ -1115,6 +1115,9 @@ GcodeData parseGcode(
         fanMax = math.max(fanMax, ns.round().clamp(0, 255));
       }
     }
+    // Un F suelto o junto a una orden que no mueve también fija el avance; en G4 (pausa),
+    // G29 (nivelado) y los M de la impresora significa otra cosa.
+    if (nf != null && (mCode == null || mCode < 10) && !gs.contains(4) && !gs.contains(29)) f = nf * unit;
     if (g53) continue;
     if (gCode == null &&
         (nx != null ||

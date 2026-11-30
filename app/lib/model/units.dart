@@ -21,6 +21,26 @@ class LengthUnit {
   static const px96 = LengthUnit('px', 'píxeles a 96 ppp', 25.4 / 96);
   static const pt72 = LengthUnit('pt', 'puntos a 72 ppp', 25.4 / 72);
 
+  // Unidades poco corrientes que puede declarar un DXF o DWG: se nombran por su símbolo.
+  static const mile = LengthUnit('mi', 'mi', 1609344);
+  static const km = LengthUnit('km', 'km', 1e6);
+  static const microinch = LengthUnit('µin', 'µin', 25.4e-6);
+  static const mil = LengthUnit('mil', 'mil', 0.0254);
+  static const yard = LengthUnit('yd', 'yd', 914.4);
+  static const angstrom = LengthUnit('Å', 'Å', 1e-7);
+  static const nm = LengthUnit('nm', 'nm', 1e-6);
+  static const dm = LengthUnit('dm', 'dm', 100);
+  static const dam = LengthUnit('dam', 'dam', 1e4);
+  static const hm = LengthUnit('hm', 'hm', 1e5);
+  static const gigametre = LengthUnit('Gm', 'Gm', 1e12);
+  static const au = LengthUnit('au', 'au', 1.495978707e14);
+  static const lightYear = LengthUnit('ly', 'ly', 9.4607304725808e18);
+  static const parsec = LengthUnit('pc', 'pc', 3.0856775814913673e19);
+  static const usFoot = LengthUnit('ft', 'ft EE. UU.', 1000 * 1200 / 3937);
+  static const usInch = LengthUnit('in', 'in US', 25.4 * 1.000002);
+  static const usYard = LengthUnit('yd', 'yd US', 914.4 * 1.000002);
+  static const usMile = LengthUnit('mi', 'mi US', 1609347.2186944);
+
   /// Unidad declarada en el archivo STEP (nombres de Open CASCADE o de la norma).
   static LengthUnit fromFile(String name) {
     final n = name.toUpperCase().trim();
@@ -46,7 +66,7 @@ class LengthUnit {
   /// Masa en g o kg con coma decimal.
   static String mass(double grams) {
     if (grams >= 1000) return '${_num(grams / 1000, 2)} ${Units.sym('kg')}';
-    if (grams > 0 && grams < 1) return '${_num(grams * 1000, grams < 0.01 ? 2 : 1)} mg';
+    if (grams > 0 && grams < 1) return '${_num(grams * 1000, grams < 0.01 ? 2 : 1)} ${Units.sym('mg')}';
     return '${_num(grams, 1)} ${Units.sym('g')}';
   }
 
@@ -79,7 +99,7 @@ class LengthUnit {
   static String _num(double v, int digits) {
     if (!v.isFinite) return '—';
     if (v.abs() >= 1e15) return v.toStringAsExponential(2).ldec;
-    var s = v.toStringAsFixed(digits);
+    var s = v.toStringAsFixed(digits).noNegZero;
     final neg = s.startsWith('-');
     if (neg) s = s.substring(1);
     final parts = s.split('.');

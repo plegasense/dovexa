@@ -8,14 +8,19 @@ import 'scene.dart';
 import 'toolpath.dart';
 
 /// Diámetro (mm) que anuncia el comentario de una herramienta: «T2 FRESA D12», «Ø6», «1/4" endmill»…
-double? toolDiameterFromComment(String? c) {
+/// Con [inches] (programa en G20), un «D=0.25» sin unidad son pulgadas.
+double? toolDiameterFromComment(String? c, {bool inches = false}) {
   if (c == null) return null;
   final s = c.replaceAll(',', '.');
   final d = RegExp(
-    r'(?:\bD|Ø|⌀|dia(?:m(?:eter)?)?\.?)\s*=?\s*(\d+(?:\.\d+)?)',
+    r'(?:\bD|Ø|⌀|dia(?:m(?:eter)?)?\.?)\s*=?\s*(\d*\.?\d+)(?!\d|\s*/)(\s*(?:mm|"|in\b|inch))?',
     caseSensitive: false,
   ).firstMatch(s);
-  if (d != null) return double.parse(d.group(1)!);
+  if (d != null) {
+    final u = d.group(2)?.trim().toLowerCase();
+    final inch = u == null ? inches : u != 'mm';
+    return double.parse(d.group(1)!) * (inch ? 25.4 : 1);
+  }
   final mm = RegExp(
     r'(\d+(?:\.\d+)?)\s*mm',
     caseSensitive: false,
@@ -45,7 +50,7 @@ class StockSim {
     for (final e in cnc?.tools ?? <CncTool>[]) {
       diameter.putIfAbsent(
         e.number,
-        () => toolDiameterFromComment(e.comment) ?? defaultDiameter,
+        () => toolDiameterFromComment(e.comment, inches: cnc?.units == 'in') ?? defaultDiameter,
       );
       if (toolIsBall(e.comment)) ball.add(e.number);
     }

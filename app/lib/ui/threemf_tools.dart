@@ -711,7 +711,7 @@ Future<void> showTmfFilamentsSheet(
           final vol = vols[f.slot] ?? 0;
           final String detail;
           if (real != null) {
-            detail = tr('{g} · {m} m (laminado)', {'g': Units.mass(real.grams), 'm': fmtNum(real.meters, d: 1)});
+            detail = tr('{g} · {m} (laminado)', {'g': Units.mass(real.grams), 'm': Units.meters(real.meters)});
           } else if (vol > 0) {
             detail = tr('hasta {m} macizo · {v}', {'m': Units.mass(c.solidGrams(f.slot, vol)), 'v': Units.volume(vol)});
           } else {

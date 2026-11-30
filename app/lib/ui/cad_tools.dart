@@ -937,8 +937,11 @@ Future<void> showInfoSheet(
                   ),
               ],
             ),
-            const Divider(height: 24, color: DT.border),
-            row(tr('Unidad del archivo'), LengthUnit.fromFile(cad.unit).name),
+            if (cad.schema.isNotEmpty || cad.origin.isNotEmpty || ok != null)
+              const Divider(height: 24, color: DT.border),
+            // Solo de un STEP se lee la unidad (y el esquema): en IGES y BREP no se afirma ninguna.
+            if (cad.schema.isNotEmpty)
+              row(tr('Unidad del archivo'), LengthUnit.fromFile(cad.unit).name),
             if (cad.origin.isNotEmpty) row(tr('Creado con'), cad.origin),
             if (cad.schema.isNotEmpty)
               row(tr('Formato'), stepProtocol(cad.schema)),

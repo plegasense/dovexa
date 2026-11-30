@@ -90,6 +90,8 @@ const Map<String, String> kEn_ui_main = {
   'Capas': 'Layers',
   'Ajustar': 'Fit',
   'Girar el plano': 'Rotate the drawing',
+  'Pantalla completa': 'Full screen',
+  'Salir de pantalla completa': 'Exit full screen',
   'Sobre el archivo': 'About the file',
   'Rellenar contornos': 'Fill contours',
   'Información y filtros': 'Information and filters',

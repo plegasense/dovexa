@@ -40,14 +40,20 @@ class Units {
   /// demás (pulgadas, pies, píxeles…) se respetan; en métrico no cambia nada.
   static LengthUnit forFile(LengthUnit file) {
     if (!isImperial) {
-      // Con «Métrico» elegido expresamente, las pulgadas y los pies también se muestran en mm.
-      return system == UnitSystem.metric && (identical(file, LengthUnit.inch) || identical(file, LengthUnit.foot)) ? LengthUnit.mm : file;
+      // Con «Métrico» elegido expresamente, las unidades anglosajonas también se muestran en mm.
+      return system == UnitSystem.metric && _anglo.contains(file) ? LengthUnit.mm : file;
     }
-    if (identical(file, LengthUnit.mm) || identical(file, LengthUnit.cm) || identical(file, LengthUnit.m) || identical(file, LengthUnit.um)) {
-      return LengthUnit.inch;
-    }
-    return file;
+    return _metricUnits.contains(file) ? LengthUnit.inch : file;
   }
+
+  static const _anglo = {
+    LengthUnit.inch, LengthUnit.foot, LengthUnit.mile, LengthUnit.microinch, LengthUnit.mil, LengthUnit.yard,
+    LengthUnit.usFoot, LengthUnit.usInch, LengthUnit.usYard, LengthUnit.usMile,
+  };
+  static const _metricUnits = {
+    LengthUnit.mm, LengthUnit.cm, LengthUnit.m, LengthUnit.um, LengthUnit.km, LengthUnit.angstrom,
+    LengthUnit.nm, LengthUnit.dm, LengthUnit.dam, LengthUnit.hm, LengthUnit.gigametre,
+  };
 
   /// Símbolo de la longitud corta: «mm» o «in».
   static String get symbol => isImperial ? 'in' : 'mm';
@@ -56,7 +62,7 @@ class Units {
   /// Símbolo de unidad en el idioma (ruso y ucraniano usan letras cirílicas).
   static String sym(String sym) {
     if (L.lang != 'ru' && L.lang != 'uk') return sym;
-    const m = {'mm': 'мм', 'cm': 'см', 'm': 'м', 'in': 'дюйм', 'ft': 'фут', 'mi': 'миль', 'g': 'г', 'kg': 'кг', 'mm/min': 'мм/мин', 'in/min': 'дюйм/мин', 'in²': 'дюйм²', 'in³': 'дюйм³', 'oz': 'унц', 'lb': 'фнт', 'in/s': 'дюйм/с', 'mm/s': 'мм/с'};
+    const m = {'mm': 'мм', 'cm': 'см', 'm': 'м', 'in': 'дюйм', 'ft': 'фут', 'mi': 'миль', 'g': 'г', 'kg': 'кг', 'mm/min': 'мм/мин', 'in/min': 'дюйм/мин', 'in²': 'дюйм²', 'in³': 'дюйм³', 'oz': 'унц', 'lb': 'фнт', 'in/s': 'дюйм/с', 'mm/s': 'мм/с', 'mg': 'мг'};
     return m[sym] ?? sym;
   }
 
@@ -72,7 +78,7 @@ class Units {
   static String fmt(double v, {int d = 1}) {
     if (!v.isFinite) return '—';
     if (v.abs() >= 1e15) return v.toStringAsExponential(2).ldec;
-    final s = v.toStringAsFixed(d);
+    final s = v.toStringAsFixed(d).noNegZero;
     final parts = s.split('.');
     final ip = parts[0].replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => kThousands);
     return parts.length > 1 ? '$ip${L.decimal}${parts[1]}' : ip;
@@ -253,7 +259,7 @@ class Units {
   static String feedSec(double mmPerSec, {int d = 0}) {
     if (!isImperial) return '${mmPerSec.toStringAsFixed(d).ldec} ${sym('mm/s')}';
     final v = mmPerSec / kMmPerInch;
-    return '${v.toStringAsFixed(v >= 10 ? 1 : 2).ldec} in/s';
+    return '${v.toStringAsFixed(v >= 10 ? 1 : 2).ldec} ${sym('in/s')}';
   }
 
   /// Densidad de puntos por m² → número por ft² (0,0929 m² = 1 ft²).

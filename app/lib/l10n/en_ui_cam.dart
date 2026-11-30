@@ -149,7 +149,7 @@ const Map<String, String> kEn_ui_cam = {
   'Ver el recorrido (G-code)': 'View the toolpath (G-code)',
   'FILAMENTOS DEL PROYECTO': 'PROJECT FILAMENTS',
   'Este archivo no define filamentos.': 'This file defines no filaments.',
-  '{g} · {m} m (laminado)': '{g} · {m} m (sliced)',
+  '{g} · {m} (laminado)': '{g} · {m} (sliced)',
   'hasta {m} macizo · {v}': 'up to {m} solid · {v}',
   'sin usar en esta vista': 'unused in this view',
   'Filamento {n}': 'Filament {n}',

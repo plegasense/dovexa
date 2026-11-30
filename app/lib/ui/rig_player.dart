@@ -56,7 +56,8 @@ class RigPlayer extends ChangeNotifier {
   RigAnimation? get animation => current >= 0 && current < rig.animations.length
       ? rig.animations[current]
       : null;
-  double get duration => animation?.duration ?? 0;
+  /// Duración de la animación que enseña la barra (la primera mientras no se ha elegido ninguna).
+  double get duration => (animation ?? rig.animations.firstOrNull)?.duration ?? 0;
 
   void select(int i) {
     current = i;
@@ -104,6 +105,7 @@ class RigPlayer extends ChangeNotifier {
   }
 
   void seek(double t) {
+    if (current < 0 && rig.animations.isNotEmpty) current = 0;
     time = t.clamp(0, duration);
     _frame();
     notifyListeners();

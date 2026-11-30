@@ -39,14 +39,15 @@ class OrbitCamera extends ChangeNotifier {
   /// Un plano visto desde arriba llena la vista: se ajusta a su ancho y su alto,
   /// no a la esfera que lo envuelve (que en apaisado lo dejaba en menos de media pantalla).
   /// [top]: parte del alto que tapa la cabecera; el plano queda debajo.
-  void fitPlane(Bounds b, {double top = 0}) {
+  /// [margin]: holgura alrededor; la de 1.4 deja sitio a la barra de herramientas.
+  void fitPlane(Bounds b, {double top = 0, double margin = 1.4}) {
     fit(b);
     final asp = aspect.isFinite && aspect > 0 ? aspect : 0.5;
     // Con la vista girada, lo ancho del plano ocupa en parte el alto de la pantalla.
     final co = math.cos(yaw + math.pi / 2).abs(), si = math.sin(yaw + math.pi / 2).abs();
     final cover = top.clamp(0.0, 0.4);
-    final tall = (b.size[0] * si + b.size[1] * co) * (cover > 0 ? 1 / (0.93 - cover) : 1.4);
-    final half = math.max(tall, (b.size[0] * co + b.size[1] * si) * 1.4 / asp) / 2;
+    final tall = (b.size[0] * si + b.size[1] * co) * (cover > 0 ? 1 / (0.93 - cover) : margin);
+    final half = math.max(tall, (b.size[0] * co + b.size[1] * si) * margin / asp) / 2;
     if (half <= 0) return;
     distance = half / math.tan(fovY / 2);
     if (cover > 0) target += _upVec() * ((cover - 0.03) * half);

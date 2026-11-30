@@ -125,7 +125,10 @@ double get kCapsSpacing => (L.lang == 'th' || L.lang == 'hi') ? 0 : 1.6;
 
 extension LocalNumber on String {
   /// Pasa un número escrito con punto decimal a la convención del idioma.
-  String get ldec => L.decimal == '.' ? this : replaceAll('.', L.decimal);
+  String get ldec => L.decimal == '.' ? noNegZero : noNegZero.replaceAll('.', L.decimal);
+
+  /// Un número que redondea a cero va sin signo: «-0.00» → «0.00».
+  String get noNegZero => startsWith('-0') && !contains(RegExp('[1-9]')) ? substring(1) : this;
 
   /// Primera letra en minúscula, para meter un texto a mitad de frase.
   String get lowerFirst => isEmpty ? this : this[0].toLowerCase() + substring(1);
