@@ -150,7 +150,9 @@ class StockSim {
   }
 
   /// Aplica los movimientos de trabajo hasta el [seg]-ésimo (rebobina si hace falta).
-  void advanceTo(int seg) {
+  /// Con [budget], para al agotarlo y devuelve false: otra llamada sigue donde quedó.
+  bool advanceTo(int seg, {Duration? budget}) {
+    final clock = Stopwatch()..start();
     if (seg < applied) reset();
     final v = t.paths.vertices;
     final total = t.paths.segmentCount;
@@ -176,7 +178,9 @@ class StockSim {
         _stamp(tool, ax + dx * u + ox, ay + dy * u + oy, az + (bz - az) * u);
       }
       applied++;
+      if (budget != null && applied < seg && clock.elapsed >= budget) return false;
     }
+    return true;
   }
 
   static const _bandColors = [

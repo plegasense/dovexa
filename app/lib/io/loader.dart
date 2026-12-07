@@ -147,7 +147,7 @@ Future<Scene> loadScene(String path) async {
       data = await isoRun(() => parse3mf(path));
     case 'step' || 'stp' || 'iges' || 'igs' || 'brep':
       final cacheDir = cadCacheDir;
-      data = await isoRun(() => parseCad(path, cacheDir: cacheDir));
+      data = await CadBrep.whileOpening(() => isoRun(() => parseCad(path, cacheDir: cacheDir)));
     default:
       throw UnsupportedFormat(ext, kProprietary[ext]);
   }
@@ -392,7 +392,7 @@ Future<Document> loadDocument(String path, {int? gcodePlate, int? sheet}) async 
     // El temporal conserva el nombre del archivo para que el título del documento sea el suyo.
     final stem = name.replaceFirst(RegExp(r'\.(stpz|stp\.gz|step\.gz)$', caseSensitive: false), '');
     final tmpDir = '${Directory.systemTemp.path}/dovexa_stpz/${DateTime.now().microsecondsSinceEpoch}';
-    final data = await isoRun(() async {
+    final data = await CadBrep.whileOpening(() => isoRun(() async {
       Directory(tmpDir).createSync(recursive: true);
       final tmp = File('$tmpDir/$stem.step');
       try {
@@ -421,7 +421,7 @@ Future<Document> loadDocument(String path, {int? gcodePlate, int? sheet}) async 
           Directory(tmpDir).deleteSync(recursive: true);
         } catch (_) {}
       }
-    });
+    }));
     return ModelDocument(_sceneFrom(data));
   }
   return _model(await loadScene(path));

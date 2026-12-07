@@ -97,6 +97,16 @@ class CadController extends ChangeNotifier {
   final LengthUnit _fileUnit;
   final Scene scene;
   final RenderOptions options = RenderOptions();
+  /// Aviso de «Calculando…» de este archivo: se va con él.
+  OverlayEntry? waitNotice;
+  bool _dead = false;
+
+  @override
+  void dispose() {
+    _dead = true;
+    if (waitNotice != null) hideNotice(waitNotice);
+    super.dispose();
+  }
   /// Unidad de las cotas: la del archivo; en imperial, las métricas se muestran en pulgadas.
   LengthUnit get unit => Units.forFile(_fileUnit);
 
@@ -223,6 +233,15 @@ class CadController extends ChangeNotifier {
     final brep = part.brep;
     final cad = scene.cad;
     if (brep == null || cad == null) return const [];
+    if (!cad.hasFaces(part.id)) {
+      // Recorrer todas las caras tarda: se hace en otro hilo y se repinta al acabar.
+      cad.loadFaces(part.id, brep.faceCount).then((_) {
+        if (_dead || !cad.hasFaces(part.id)) return;
+        _syncHighlights();
+        notifyListeners();
+      });
+      return const [];
+    }
     return _holes.putIfAbsent(
       part.id,
       () => findHoles(cad, part.id, brep.faceCount),
@@ -384,7 +403,8 @@ class CadController extends ChangeNotifier {
         if (f.concave) {
           final h = holeContaining(e.part, e.index);
           final depth = h == null ? f.length : h.depth;
-          return tr('Agujero · Ø {d} · prof. {p}', {'d': unit.length(f.radius * 2), 'p': unit.length(depth)});
+          final loading = !(scene.cad?.hasFaces(e.part.id) ?? true);
+          return tr('Agujero · Ø {d} · prof. {p}', {'d': unit.length(f.radius * 2), 'p': loading ? '…' : unit.length(depth)});
         }
         return tr('Cilindro · Ø {d}', {'d': unit.length(f.radius * 2)});
       case SurfaceKind.cone:
@@ -830,23 +850,23 @@ Future<void> showInfoSheet(
       parts.isNotEmpty &&
       parts.every((p) => (p.brep?.materialDensity ?? 0) > 0);
   var material = fromFile ? -1 : 0;
-  // Con muchas piezas, las propiedades exactas se calculan tras abrir la hoja.
-  var ready = parts.length <= 12;
+  // Las propiedades exactas se calculan en otro hilo, con la hoja ya abierta.
+  final ids = [for (final p in parts) p.id];
+  var ready = cad.hasProps(ids);
   var scheduled = false;
+  var failed = false;
   return _sheet(
     context,
     StatefulBuilder(
       builder: (ctx, set) {
         if (!ready && !scheduled) {
           scheduled = true;
-          Future.delayed(const Duration(milliseconds: 120), () {
-            for (final p in parts) {
-              cad.props(p.id);
-            }
-            ready = true;
-            try {
-              set(() {});
-            } catch (_) {}
+          cad.loadProps(ids).then((_) {
+            if (!ctx.mounted) return;
+            set(() {
+              ready = cad.hasProps(ids);
+              failed = !ready;
+            });
           });
         }
         double vol = 0, area = 0;
@@ -865,7 +885,7 @@ Future<void> showInfoSheet(
         final s = b.size;
         var grams = 0.0;
         if (material < 0) {
-          for (final p in parts) {
+          for (final p in ready ? parts : <Part>[]) {
             final count = inst.where((i) => i.part == p).length;
             grams +=
                 cad.props(p.id).volume *
@@ -920,11 +940,11 @@ Future<void> showInfoSheet(
               tr('Tamaño'),
               '${u.length(s[0])} × ${u.length(s[1])} × ${u.length(s[2])}',
             ),
-            row(tr('Volumen'), ready ? u.volume(vol) : tr('Calculando…')),
-            row(tr('Superficie'), ready ? u.area(area) : tr('Calculando…')),
+            row(tr('Volumen'), ready ? u.volume(vol) : failed ? '—' : tr('Calculando…')),
+            row(tr('Superficie'), ready ? u.area(area) : failed ? '—' : tr('Calculando…')),
             row(
               material < 0 ? tr('Masa (según el archivo)') : tr('Masa estimada'),
-              ready ? Units.mass(grams) : tr('Calculando…'),
+              ready ? Units.mass(grams) : failed ? '—' : tr('Calculando…'),
             ),
             if (material < 0 && names.isNotEmpty)
               row(
@@ -980,24 +1000,50 @@ Future<void> showHolesSheet(
 }) {
   final cad = c.scene.cad!;
   final u = c.unit;
-  final rows = <(Instance, Hole)>[];
-  final seen = <Part>{};
+  final firsts = <Part, Instance>{};
   for (final inst in c.scene.instances(onlyVisible: false)) {
-    if (!seen.add(inst.part)) continue;
-    for (final h in c.holesOf(inst.part)) {
-      rows.add((inst, h));
-    }
+    firsts.putIfAbsent(inst.part, () => inst);
   }
+  bool loaded() => firsts.keys.every((p) => p.brep == null || cad.hasFaces(p.id));
+  var scheduled = false;
+  var failed = false;
   return _sheet(
     context,
-    SizedBox(
+    StatefulBuilder(
+      builder: (ctx, set) {
+        final ready = loaded();
+        if (!ready && !scheduled) {
+          scheduled = true;
+          Future.wait([
+            for (final p in firsts.keys)
+              if (p.brep != null) cad.loadFaces(p.id, p.brep!.faceCount),
+          ]).then((_) {
+            if (ctx.mounted) set(() => failed = !loaded());
+          });
+        }
+        final rows = <(Instance, Hole)>[
+          if (ready)
+            for (final e in firsts.entries)
+              for (final h in c.holesOf(e.key)) (e.value, h),
+        ];
+        return SizedBox(
+      width: double.infinity,
       height: math.min(420, 120.0 + rows.length * 62),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _title(tr('Agujeros'), sub: tr('{n} encontrados', {'n': rows.length})),
+          _title(
+            tr('Agujeros'),
+            sub: ready
+                ? tr('{n} encontrados', {'n': rows.length})
+                : failed
+                    ? tr('No se ha podido preparar el archivo.')
+                    : tr('Calculando…'),
+          ),
           Expanded(
-            child: rows.isEmpty
+            child: !ready
+                ? const SizedBox.shrink()
+                : rows.isEmpty
                 ? Center(
                     child: Text(
                       tr('No hay agujeros cilíndricos'),
@@ -1051,6 +1097,8 @@ Future<void> showHolesSheet(
           ),
         ],
       ),
+        );
+      },
     ),
   );
 }
@@ -1236,13 +1284,24 @@ String bomCsv(Scene scene, LengthUnit unit) {
 }
 
 Future<void> copyBom(BuildContext context, CadController c) async {
+  final cad = c.scene.cad;
+  if (cad != null) {
+    final ids = [for (final p in c.scene.parts) p.id];
+    if (!cad.hasProps(ids)) {
+      // Dura lo que el cálculo; si se cierra el archivo lo quita el controlador.
+      final wait = c.waitNotice = showNotice(context, tr('Calculando…'), time: const Duration(hours: 1));
+      await cad.loadProps(ids);
+      // Si entretanto se cerró el archivo, no hay nada que copiar.
+      if (!context.mounted || cad.disposed) return hideNotice(wait);
+      if (!cad.hasProps(ids)) {
+        showNotice(context, tr('No se ha podido preparar el archivo.'));
+        return;
+      }
+    }
+  }
   await Clipboard.setData(ClipboardData(text: bomCsv(c.scene, c.unit)));
   if (context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(tr('Lista de materiales copiada (pégala en Excel)')),
-      ),
-    );
+    showNotice(context, tr('Lista de materiales copiada (pégala en Excel)'), top: true);
   }
 }
 

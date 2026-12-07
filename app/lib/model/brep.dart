@@ -1,4 +1,5 @@
 import 'dart:ffi';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -70,6 +71,25 @@ class DistanceResult {
   final vm.Vector3 a, b;
 }
 
+List<double> _nativeProps(int handle, int part) => using((arena) {
+  final out = arena<Double>(8);
+  dovexaPartProps(Pointer<Void>.fromAddress(handle), part, out);
+  return out.asTypedList(8).toList();
+});
+
+List<double> _nativeFace(int handle, int part, int face) => using((arena) {
+  final out = arena<Double>(14);
+  dovexaPartFaceInfo(Pointer<Void>.fromAddress(handle), part, face, out);
+  return out.asTypedList(14).toList();
+});
+
+Future<List<List<double>>> _facesInIsolate(int handle, int part, int count) =>
+    Isolate.run(() => [for (var f = 0; f < count; f++) _nativeFace(handle, part, f)]);
+
+// Fuera de la clase para que el cierre no arrastre el objeto al otro hilo.
+Future<List<List<double>>> _propsInIsolate(int handle, List<int> parts) =>
+    Isolate.run(() => [for (final p in parts) _nativeProps(handle, p)]);
+
 /// Geometría exacta (B-rep) mantenida por el núcleo nativo mientras el documento está abierto.
 class CadBrep {
   CadBrep(
@@ -84,6 +104,28 @@ class CadBrep {
   final List<PmiItem> pmi;
   final int _handle;
   bool _disposed = false;
+  bool get disposed => _disposed;
+
+  // Open CASCADE comparte sin cerrojo la lista de documentos: no se libera uno mientras se abre otro.
+  static int _opening = 0;
+  static final List<int> _pending = [];
+
+  /// Envuelve la apertura de un archivo CAD; las liberaciones pedidas entretanto se hacen al terminar.
+  static Future<T> whileOpening<T>(Future<T> Function() open) async {
+    _opening++;
+    try {
+      return await open();
+    } finally {
+      if (--_opening == 0) {
+        for (final h in _pending) {
+          dovexaSceneFree(Pointer<Void>.fromAddress(h));
+        }
+        _pending.clear();
+      }
+    }
+  }
+
+  void _free() => _opening > 0 ? _pending.add(_handle) : dovexaSceneFree(_p);
 
   /// Unidad de longitud que declara el archivo ("MM", "INCH", "METRE"…).
   final String unit;
@@ -93,15 +135,13 @@ class CadBrep {
   Pointer<Void> get _p => Pointer<Void>.fromAddress(_handle);
 
   FaceInfo faceInfo(int part, int face) {
-    if (_disposed) return FaceInfo(List.filled(14, 0));
-    return using((arena) {
-      final out = arena<Double>(14);
-      dovexaPartFaceInfo(_p, part, face, out);
-      return FaceInfo(out.asTypedList(14).toList());
-    });
+    final all = _faces[part];
+    if (all != null) return all[face];
+    return FaceInfo(_disposed ? List.filled(14, 0) : _nativeFace(_handle, part, face));
   }
 
   EdgeInfo edgeInfo(int part, int edge) {
+    if (_disposed) return EdgeInfo(List.filled(15, 0));
     return using((arena) {
       final out = arena<Double>(15);
       dovexaPartEdgeInfo(_p, part, edge, out);
@@ -110,12 +150,49 @@ class CadBrep {
   }
 
   final Map<int, PartProps> _props = {};
-  PartProps props(int part) => _props.putIfAbsent(part, () {
-    return using((arena) {
-      final out = arena<Double>(8);
-      dovexaPartProps(_p, part, out);
-      return PartProps(out.asTypedList(8).toList());
+  PartProps props(int part) => _props.putIfAbsent(
+    part,
+    () => PartProps(_disposed ? List.filled(8, 0) : _nativeProps(_handle, part)),
+  );
+
+  bool hasProps(Iterable<int> parts) => parts.every(_props.containsKey);
+
+  final Map<int, List<FaceInfo>> _faces = {};
+  bool hasFaces(int part) => _faces.containsKey(part);
+
+  Future<void> _loading = Future.value();
+  int _busy = 0;
+
+  /// Los cálculos en otro hilo van en cola y la escena no se libera mientras quede alguno.
+  Future<void> _enqueue(Future<void> Function() job) {
+    if (_disposed) return Future.value();
+    _busy++;
+    return _loading = _loading
+        .then((_) => _disposed ? null : job())
+        .catchError((_) {})
+        .whenComplete(() {
+          if (--_busy == 0 && _disposed) _free();
+        });
+  }
+
+  /// Propiedades exactas de las piezas: en piezas complejas tardan segundos.
+  Future<void> loadProps(Iterable<int> parts) {
+    final ids = parts.toList();
+    return _enqueue(() async {
+      final missing = [for (final p in ids) if (!_props.containsKey(p)) p];
+      if (missing.isEmpty) return;
+      final out = await _propsInIsolate(_handle, missing);
+      for (var i = 0; i < missing.length; i++) {
+        _props[missing[i]] = PartProps(out[i]);
+      }
     });
+  }
+
+  /// Datos de todas las caras de una pieza (para reconocer agujeros).
+  Future<void> loadFaces(int part, int count) => _enqueue(() async {
+    if (_faces.containsKey(part)) return;
+    final out = await _facesInIsolate(_handle, part, count);
+    _faces[part] = [for (final v in out) FaceInfo(v)];
   });
 
   /// Distancia mínima exacta entre dos entidades colocadas en el mundo.
@@ -160,7 +237,7 @@ class CadBrep {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
-    dovexaSceneFree(_p);
+    if (_busy == 0) _free();
   }
 }
 

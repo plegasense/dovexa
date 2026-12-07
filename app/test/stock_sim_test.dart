@@ -52,6 +52,19 @@ void main() {
     ); // la pared sube hacia el borde
   });
 
+  test('tallar a ratos da el mismo resultado que de una vez', () {
+    const program =
+        'G21 G90\nT1 M6\nG0 X0 Y0 Z5\nG1 Z-3 F100\nG1 X20\nG1 Y20\nG1 X0\nG1 Y0\nG0 Z5\n';
+    final whole = sim(program);
+    final s = StockSim(whole.t, defaultDiameter: 4);
+    var calls = 1;
+    while (!s.advanceTo(whole.t.paths.segmentCount, budget: Duration.zero)) {
+      calls++;
+    }
+    expect(calls, greaterThan(1));
+    expect(s.h, whole.h);
+  });
+
   test('diámetro desde el comentario', () {
     expect(toolDiameterFromComment('T2 FRESA D12'), 12);
     expect(toolDiameterFromComment('1/4" endmill'), closeTo(6.35, 1e-6));

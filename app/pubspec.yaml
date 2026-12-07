@@ -1,7 +1,7 @@
 name: dovexa
 description: "Dovexa: visor de archivos CAD, 3D, G-code y nubes de puntos."
 publish_to: 'none'
-version: 1.0.20+23
+version: 1.0.21+24
 
 environment:
   sdk: ^3.11.0

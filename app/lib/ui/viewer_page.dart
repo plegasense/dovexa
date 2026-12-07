@@ -191,6 +191,9 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
   Scene? _stockScene;
   DovexaRenderer? _renderer2;
   int _lastStockBuild = 0;
+  bool _stockBusy = false;
+  bool _stockRewind = false;
+  Timer? _stockTimer;
 
   /// Fija el avance del programa CNC y, si se ve el material, talla la pieza hasta ahí.
   void _setCncProg(double v) {
@@ -203,10 +206,29 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     if (d is! ToolpathDocument) return;
     final t = d.toolpath;
     final sim = _sim ??= StockSim(t);
-    sim.advanceTo((_cncProg * t.paths.segmentCount).round());
-    // Durante la reproducción la malla se rehace como mucho unas 15 veces por segundo.
+    // Se talla a ratos cortos para que la pantalla siga respondiendo.
+    final seg = (_cncProg * t.paths.segmentCount).round();
+    final rewind = _stockScene != null && (_stockRewind || seg < sim.applied);
+    final done = sim.advanceTo(seg, budget: const Duration(milliseconds: 12));
+    _stockRewind = rewind && !done;
+    _stockBusy = !done;
+    if (!done) {
+      _stockTimer ??= Timer(const Duration(milliseconds: 4), () {
+        _stockTimer = null;
+        if (!mounted || !_showStock) return;
+        final shown = _stockScene;
+        _refreshStock();
+        // Redibujar en cada rato costaba más que tallar: solo con malla nueva o al terminar.
+        if (!identical(shown, _stockScene) || !_stockBusy) setState(() {});
+      });
+    }
+    // Durante la reproducción la malla se rehace como mucho unas 15 veces por segundo;
+    // mientras faltan movimientos por tallar, unas 2.
+    // Al retroceder se retalla desde el bruto: se deja la malla anterior hasta terminar.
+    if (_stockRewind) return;
     final now = DateTime.now().millisecondsSinceEpoch;
-    if (_playing && _stockScene != null && now - _lastStockBuild < 66) return;
+    final wait = !done ? 500 : (_playing ? 66 : 0);
+    if (_stockScene != null && now - _lastStockBuild < wait) return;
     _lastStockBuild = now;
     _stockScene = sim.buildScene();
   }
@@ -221,6 +243,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
         _refreshStock();
       } else {
         _stockScene = null;
+        _stockBusy = false;
       }
     });
   }
@@ -254,7 +277,12 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     _playTimer?.cancel();
     _playTimer = null;
     _interactingNow = false;
-    if (_playing) setState(() => _playing = false);
+    if (!_playing) return;
+    setState(() {
+      _playing = false;
+      // La reproducción rehace la malla a ratos: al parar se pone al día.
+      if (_showStock) _refreshStock();
+    });
   }
 
   @override
@@ -586,6 +614,8 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     _planMeasuring = _planSearching = false;
     _cad?.removeListener(_onCadChanged);
     _cad?.dispose();
+    _stockTimer?.cancel();
+    _stockTimer = null;
     final d = _doc;
     if (d is ModelDocument) d.scene.dispose();
     _cad = null;
@@ -733,7 +763,10 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     try {
       final loadWatch = Stopwatch()..start();
       final doc = await loadDocument(path, gcodePlate: gcodePlate, sheet: sheet);
-      if (seq != _loadSeq) return;
+      if (seq != _loadSeq) {
+        if (doc is ModelDocument) doc.scene.dispose();
+        return;
+      }
       // El mismo plano, vuelto a leer: sigue con las capas que el usuario había dejado.
       final before = keepView ? _plan : null;
       if (before != null && doc is DrawingDocument && doc.isPlan) {
@@ -899,6 +932,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
           _layerFrac = 1.0;
           _cncProg = 1.0;
           _showStock = false;
+          _stockBusy = false;
           _sim = null;
           _stockScene = null;
           _showTravels = false;
@@ -2222,6 +2256,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                   sim: _sim ??= StockSim(d.toolpath),
                   onDiameter: (tool, dia) => setState(() {
                     _sim!.setDiameter(tool, dia);
+                    _stockRewind = _stockScene != null; // se ve la anterior hasta acabar
                     if (_showStock) _refreshStock();
                   }),
                 )
@@ -2420,6 +2455,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                             onPlay: _togglePlay,
                             onMode: _setColorMode,
                             stock: _showStock,
+                            busy: _stockBusy,
                             onStock: _toggleStock,
                           )
                         : GcodeCard(

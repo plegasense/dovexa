@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -127,4 +129,50 @@ class InfoChip extends StatelessWidget {
         ? chip
         : GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: chip);
   }
+}
+
+/// Capa de avisos, encima del navegador: ni una hoja abierta después los tapa.
+final noticeLayer = GlobalKey<OverlayState>();
+OverlayEntry? _notice;
+Timer? _noticeTimer;
+
+/// Aviso breve por encima de todo: un SnackBar queda debajo de las hojas y del panel lateral.
+OverlayEntry showNotice(BuildContext context, String text, {Duration time = const Duration(seconds: 4), bool top = false}) {
+  hideNotice();
+  final colors = Theme.of(context).colorScheme;
+  final entry = _notice = OverlayEntry(
+    builder: (context) => Positioned(
+      left: 12,
+      right: 12,
+      // Por encima del teclado o de la barra del sistema. Al copiar, arriba:
+      // abajo lo tapa la miniatura del portapapeles de Android.
+      top: top ? MediaQuery.viewPaddingOf(context).top + 12 : null,
+      bottom: top ? null : math.max(MediaQuery.viewInsetsOf(context).bottom, MediaQuery.viewPaddingOf(context).bottom) + 12,
+      child: IgnorePointer(
+        child: Semantics(
+          liveRegion: true,
+          child: Material(
+            color: colors.inverseSurface,
+            elevation: 6,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(text, style: TextStyle(color: colors.onInverseSurface)),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  (noticeLayer.currentState ?? Overlay.of(context, rootOverlay: true)).insert(entry);
+  _noticeTimer = Timer(time, hideNotice);
+  return entry;
+}
+
+/// Con [only], quita el aviso solo si sigue siendo ese.
+void hideNotice([OverlayEntry? only]) {
+  if (only != null && only != _notice) return;
+  _noticeTimer?.cancel();
+  _notice?.remove();
+  _notice = null;
 }

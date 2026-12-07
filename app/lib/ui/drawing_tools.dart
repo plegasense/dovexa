@@ -353,11 +353,7 @@ Future<void> showCutSheet(BuildContext context, DrawingController c) {
                   onPressed: () async {
                     await Clipboard.setData(ClipboardData(text: c.csv()));
                     if (ctx.mounted) {
-                      ScaffoldMessenger.of(ctx).showSnackBar(
-                        SnackBar(
-                          content: Text(tr('Datos copiados (pégalos en Excel)')),
-                        ),
-                      );
+                      showNotice(ctx, tr('Datos copiados (pégalos en Excel)'), top: true);
                     }
                   },
                   icon: const Icon(Icons.copy_rounded, size: 18),

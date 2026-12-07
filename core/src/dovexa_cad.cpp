@@ -284,7 +284,11 @@ void buildEdges(Part& part, double lin) {
   }
 }
 
+// Se piden caras desde el hilo principal y desde el de agujeros a la vez; cada una tarda poco.
+std::mutex g_faceMutex;
+
 void computeFace(Part& p, int fi) {
+  const std::lock_guard<std::mutex> lock(g_faceMutex);
   FaceRec& r = p.faceRecs[fi];
   if (r.done) return;
   r.done = true;

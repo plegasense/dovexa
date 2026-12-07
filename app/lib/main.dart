@@ -13,6 +13,7 @@ import 'model/unit_system.dart';
 import 'render/edl.dart';
 import 'ui/theme.dart';
 import 'ui/licenses.dart';
+import 'ui/glass.dart';
 import 'ui/viewer_page.dart';
 
 Future<void> main() async {
@@ -101,6 +102,7 @@ class _DovexaAppState extends State<DovexaApp> with WidgetsBindingObserver {
         const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
       ],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: (context, child) => Stack(children: [child!, Overlay(key: noticeLayer)]),
       home: const ViewerPage(),
     );
   }

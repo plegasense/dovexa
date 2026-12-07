@@ -606,8 +606,12 @@ class CncCard extends StatelessWidget {
     required this.onMode,
     required this.stock,
     required this.onStock,
+    this.busy = false,
   });
   final bool stock;
+
+  /// El material aún no está tallado hasta el punto elegido.
+  final bool busy;
   final VoidCallback onStock;
   final Toolpath toolpath;
   final double progress;
@@ -667,6 +671,17 @@ class CncCard extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (busy) ...[
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      tr('Calculando…'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: DT.orangeSoft, fontSize: 13),
+                    ),
+                  ),
+                ],
                 if (s.seconds != null) ...[
                   const SizedBox(width: 10),
                   Text(
