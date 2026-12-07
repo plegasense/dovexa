@@ -43,11 +43,15 @@ class ToolButton extends StatelessWidget {
     required this.tooltip,
     required this.onTap,
     this.active = false,
+    this.hint = false,
   });
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
   final bool active;
+
+  /// Señalado por una pista del tutorial.
+  final bool hint;
 
   @override
   Widget build(BuildContext context) {
@@ -71,6 +75,7 @@ class ToolButton extends StatelessWidget {
                 ? DT.orange.withValues(alpha: 0.2)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(14),
+            border: hint ? Border.all(color: DT.mint, width: 2) : null,
           ),
           child: Icon(
             icon,

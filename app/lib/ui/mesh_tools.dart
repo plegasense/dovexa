@@ -223,14 +223,15 @@ class MeshFileController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// glTF fija la unidad (metros); OBJ, PLY, VRML y X3D no: sus cifras van sin unidad.
-  bool get metres => info.format.startsWith('glTF');
+  /// Metros por unidad, si se sabe: glTF la fija y X3D puede declararla. OBJ, PLY y VRML van sin unidad.
+  double? get unitMetres => info.format.startsWith('glTF') ? 1 : info.unitMetres;
+  bool get metres => unitMetres != null;
 
   String? get measureText {
     if (points.length < 2) return null;
     final d = points[1] - points[0];
     String f(double v) => metres
-        ? Units.forFile(LengthUnit.m).length(v * 1000)
+        ? Units.forFile(LengthUnit.m).length(v * unitMetres! * 1000)
         : fmtNum(v, d: 3);
     final args = {
       'd': f(d.length),
@@ -305,7 +306,7 @@ List<Widget> meshChips(MeshFileController c, Bounds b) {
     InfoChip(
       Icons.straighten,
       c.metres
-          ? Units.forFile(LengthUnit.m).dims([for (final v in e) v * 1000])
+          ? Units.forFile(LengthUnit.m).dims([for (final v in e) v * c.unitMetres! * 1000])
           : '${_n(e[0])} × ${_n(e[1])} × ${_n(e[2])}',
     ),
   );

@@ -116,6 +116,7 @@ class CncStats {
     required this.envMin,
     required this.envMax,
     required this.units,
+    this.mixedUnits = false,
     required this.coolant,
     required this.lineCount,
     required this.noSpindle,
@@ -138,6 +139,9 @@ class CncStats {
   final double spindleMin, spindleMax;
   final List<double> envMin, envMax; // todos los movimientos, incluidos rápidos
   final String? units;
+
+  /// El programa cambia entre G20 y G21 ([units] es la primera).
+  final bool mixedUnits;
   final bool coolant;
   final int lineCount;
 
@@ -501,10 +505,10 @@ class PrintSummary {
     if (bed != null) extras.add((tr('Plato'), bed.replaceAll('"', '')));
     final brim = _num(_first(m, ['brim_width']));
     if (brim != null && brim > 0)
-      extras.add((tr('Borde (brim)'), Units.isImperial ? Units.fine(brim) : '${_g(brim)} mm'));
+      extras.add((tr('Borde (brim)'), Units.isImperial ? Units.fine(brim) : '${_g(brim).ldec} ${Units.sym('mm')}'));
     final spd = _first(m, ['outer_wall_speed', 'perimeter_speed']);
     if (spd != null)
-      extras.add((tr('Vel. pared exterior'), Units.isImperial ? Units.feedSec(_num(spd) ?? 0) : '${_g(_num(spd) ?? 0)} mm/s'));
+      extras.add((tr('Vel. pared exterior'), Units.isImperial ? Units.feedSec(_num(spd) ?? 0) : '${_g(_num(spd) ?? 0).ldec} ${Units.sym('mm/s')}'));
 
     return PrintSummary._(
       slicer: slicer,

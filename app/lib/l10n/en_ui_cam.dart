@@ -71,6 +71,8 @@ const Map<String, String> kEn_ui_cam = {
   'Lógica de programa no soportada': 'Program logic not supported',
   'El recorrido puede estar incompleto': 'The toolpath may be incomplete',
   'Programado en pulgadas (mostrado en mm)': 'Programmed in inches (shown in mm)',
+  'Programado en mm y pulgadas (mostrado en mm)': 'Programmed in mm and inches (shown in mm)',
+  'Programado en mm y pulgadas (mostrado en pulgadas)': 'Programmed in mm and inches (shown in inches)',
   'Programado en mm': 'Programmed in mm',
   'AVISOS': 'WARNINGS',
   'Sin avisos': 'No warnings',

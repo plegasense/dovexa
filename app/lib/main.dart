@@ -64,9 +64,9 @@ class _DovexaAppState extends State<DovexaApp> with WidgetsBindingObserver {
   /// En «Automático», un cambio de idioma o región del sistema con la app abierta se aplica al momento.
   @override
   void didChangeLocales(List<Locale>? locales) {
-    if (L.choice.value != 'auto') return;
-    L.apply('auto');
+    // El país manda en las unidades «Automático» aunque el idioma se haya elegido a mano.
     L.countryCode = PlatformDispatcher.instance.locale.countryCode;
+    if (L.choice.value == 'auto') L.apply('auto');
     _rebuildAll();
     L.systemTick.value++;
   }

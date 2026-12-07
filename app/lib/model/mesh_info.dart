@@ -86,6 +86,9 @@ class MeshFileInfo {
   /// Mayor dimensión de la escena en unidades del archivo (VRML), o 0.
   double sizeNote = 0;
 
+  /// Metros por unidad del archivo, solo si el archivo la declara (X3D `UNIT length`).
+  double? unitMetres;
+
   /// Eje que el archivo usa como «arriba» según el formato o la forma: 'x', 'y' o 'z'.
   String up = 'z';
 

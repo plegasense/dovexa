@@ -34,6 +34,7 @@ import 'vector_tools.dart';
 import 'stl_tools.dart';
 import 'threemf_tools.dart';
 import 'mesh_tools.dart';
+import '../model/plan_export.dart' show ExportMark;
 import 'plan_share.dart';
 import 'plan_tools.dart';
 import 'rig_player.dart';
@@ -49,9 +50,11 @@ import 'glass.dart';
 import 'home_view.dart';
 import 'layers_panel.dart';
 import 'recents.dart';
+import 'samples.dart';
 import 'scene_panel.dart';
 import '../model/shapes.dart';
 import 'theme.dart';
+import 'tutorial.dart';
 import '../l10n/l10n.dart';
 import '../model/unit_system.dart';
 
@@ -97,6 +100,81 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
   String _loadingName = '';
   String? _loadingNote;
   bool _introPlayed = false;
+
+  /// Bienvenida: null mientras no se sabe si la app llega con un archivo.
+  bool? _welcome = Units.seen.contains('welcome') || _kAutoOpen.isNotEmpty ? false : null;
+
+  // Pistas de la primera vez que se abre cada tipo de archivo.
+  TipFamily? _tipFamily;
+  int _tipStep = 0;
+  List<Tip> _tips = const [];
+
+  void _showWelcome() {
+    Units.resetSeen();
+    setState(() => _welcome = true);
+  }
+
+  void _endWelcome() {
+    Units.markSeen('welcome');
+    setState(() => _welcome = false);
+  }
+
+  void _openSample() {
+    final p = sampleRequest.value;
+    if (p == null || !mounted) return;
+    sampleRequest.value = null;
+    _introPlayed = true;
+    _open(p);
+  }
+
+  void _closeTips() => setState(() {
+        _tipFamily = null;
+        _tips = const [];
+      });
+
+  void _nextTip() {
+    if (_tipStep + 1 < _tips.length) {
+      setState(() => _tipStep++);
+    } else {
+      _closeTips();
+    }
+  }
+
+  /// Con la barra ya hecha: elige las pistas (la primera vez de esa familia) y señala el botón.
+  void _tipToolbar(Document doc, List<Widget> items) {
+    if (_kAutoOpen.isNotEmpty) return;
+    final family = switch (doc) {
+      ModelDocument() => _cad != null ? TipFamily.cad : TipFamily.mesh,
+      DrawingDocument d => d.isPlan ? TipFamily.plan : TipFamily.vector,
+      ToolpathDocument d => d.toolpath.isFdm ? TipFamily.print : TipFamily.cnc,
+      PointCloudDocument() => TipFamily.cloud,
+    };
+    if (_tipFamily != family) {
+      _tips = const [];
+      if (Units.seen.contains('tip_${family.name}')) return;
+      Units.markSeen('tip_${family.name}');
+      _tipFamily = family;
+      _tipStep = 0;
+    }
+    final bar = {for (final b in items.whereType<ToolButton>()) b.tooltip};
+    _tips = [for (final t in tipsFor(family)) if (t.tool == null || bar.contains(t.tool)) t];
+    // Con un panel abierto no hay pista a la vista: tampoco marco.
+    if (_tipStep >= _tips.length || sidePanel.value != null) return;
+    final target = _tips[_tipStep].tool;
+    final i = items.indexWhere((w) => w is ToolButton && w.tooltip == target);
+    if (i < 0) return;
+    final b = items[i] as ToolButton;
+    items[i] = ToolButton(
+      icon: b.icon,
+      tooltip: b.tooltip,
+      active: b.active,
+      hint: true,
+      onTap: () {
+        b.onTap();
+        _nextTip();
+      },
+    );
+  }
   ViewMode _mode = ViewMode.shaded;
   Size _viewport = Size.zero;
 
@@ -271,6 +349,8 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     L.choice.addListener(_onUnitsChanged);
     L.systemTick.addListener(_onSystemLocale);
     sidePanel.addListener(_onSidePanel);
+    tutorialReplay.addListener(_showWelcome);
+    sampleRequest.addListener(_openSample);
     // Archivos recibidos desde "Abrir con" o "Compartir" (Android).
     if (Platform.isAndroid) {
       _intents.setMethodCallHandler((c) async {
@@ -281,16 +361,40 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
         .then((r) async {
           if (!mounted) return;
           setState(() => _renderer = r);
+          await _skipWelcomeForOldUsers();
+          if (!mounted) return;
           if (Platform.isAndroid) {
             final shared = await _intents.invokeMethod<String>('initial');
             if (shared != null && mounted) _open(shared);
           }
           if (_kAutoOpen.isNotEmpty) _open(_kAutoOpen);
           if (_kHomeShot) _maybeShot(delay: 3600);
+          if (mounted && _welcome == null) setState(() => _welcome = true);
         })
         .catchError((Object e) {
-          if (mounted) setState(() => _error = '$e');
+          if (mounted) {
+            setState(() {
+              _error = '$e';
+              _welcome = false;
+            });
+          }
         });
+  }
+
+  /// Quien ya usaba la app no ve la bienvenida: ni al actualizar (sin nada anotado y con
+  /// recientes, tampoco pistas) ni si su primer arranque fue abriendo un archivo de fuera.
+  Future<void> _skipWelcomeForOldUsers() async {
+    if (_welcome != null) return;
+    final old = Units.seen.isEmpty && (await RecentsStore.load()).isNotEmpty;
+    if (!old && !Units.seen.contains('own_file')) return;
+    if (old) {
+      for (final f in TipFamily.values) {
+        await Units.markSeen('tip_${f.name}');
+      }
+      await Units.markSeen('own_file');
+    }
+    await Units.markSeen('welcome');
+    if (mounted) setState(() => _welcome = false);
   }
 
   String? _openedPath;
@@ -413,10 +517,13 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
   /// Tamaño y unidad de un dibujo de corte: se componen al pintar, la unidad puede cambiar.
   List<Widget> _sizeChips(DrawingController dc) {
     final s = dc.doc.lines.bounds.size;
+    // Los decimales salen del valor que se enseña, no del que trae el archivo, e iguales en las dos cotas.
+    final small = math.min(s[0], s[1]) * dc.unit.mmPerUnit / dc.displayUnit.mmPerUnit < 10;
+    final d = small ? 2 : 1;
     return [
       InfoChip(
         Icons.straighten,
-        '${dc.len(s[0], digits: s[0] < 10 ? 2 : 1).replaceAll(' ${dc.displayUnit.symbol}', '')} × ${dc.len(s[1], digits: s[1] < 10 ? 2 : 1)}',
+        '${dc.len(s[0], digits: d).replaceAll(' ${dc.displayUnit.symbol}', '')} × ${dc.len(s[1], digits: d)}',
       ),
       if (!dc.unitFromFile)
         InfoChip(
@@ -557,6 +664,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
       _chips = const [];
       _openedPath = null;
       _fullScreen = false;
+      _tipFamily = null;
     });
   }
 
@@ -608,7 +716,12 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
       }
     } catch (_) {}
     setState(() {
-      if (!keepView) _fullScreen = _viewMoved = false;
+      _welcome = false; // un archivo recibido de fuera no espera a la bienvenida
+      if (!keepView) {
+        _fullScreen = _viewMoved = false;
+        _tipFamily = null;
+        _tips = const [];
+      }
       _loading = true;
       _loadingName = path.split('/').last;
       _loadingNote = note;
@@ -972,8 +1085,13 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
         _doc = doc;
         _chips = chips;
       });
-      RecentsStore.add(path);
-      _rememberOpen(path);
+      if (isSample(path)) {
+        _rememberOpen(null);
+      } else {
+        Units.markSeen('own_file');
+        RecentsStore.add(path);
+        _rememberOpen(path);
+      }
       if (_kAutoSelect.isNotEmpty && doc is ModelDocument)
         _autoSelect(doc.scene);
       if (_kAutoSlider.isNotEmpty && doc is ToolpathDocument) {
@@ -2026,7 +2144,15 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final doc = _doc;
-    final showHome = doc == null && !_kHomeShotSkip;
+    final welcome = doc == null && !_loading && _welcome != false;
+    final showHome = doc == null && !_kHomeShotSkip && !welcome;
+    if (doc == null) _tips = const [];
+    // La barra se construye antes: de ella salen las pistas que se enseñan.
+    final toolbar = doc != null && !_fullScreen ? _toolbar(doc) : null;
+    final tip = toolbar != null && _tipStep < _tips.length &&
+            !_loading && _error == null && !_planSearching && sidePanel.value == null
+        ? _tips[_tipStep]
+        : null;
     final ori = MediaQuery.orientationOf(context);
     if (_lastOrientation != null && _lastOrientation != ori && doc != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2036,10 +2162,12 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     }
     _lastOrientation = ori;
     return PopScope(
-      canPop: !_drawerOpen && doc == null && !_loading,
+      canPop: !_drawerOpen && doc == null && !_loading && !welcome,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (_drawerOpen) {
+        if (welcome) {
+          _endWelcome();
+        } else if (_drawerOpen) {
           _scaffold.currentState?.closeEndDrawer();
         } else if (sidePanel.value != null) {
           sidePanel.value = null;
@@ -2115,6 +2243,18 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
           fit: StackFit.expand,
           children: [
             if (doc != null) _viewport3d(doc),
+            if (welcome && _welcome == true)
+              Welcome(
+                onDone: _endWelcome,
+                onOpen: () {
+                  _endWelcome();
+                  _pick();
+                },
+                onSample: () {
+                  _endWelcome();
+                  showSamplesSheet(context);
+                },
+              ),
             if (showHome)
               HomeView(
                 key: const ValueKey('home'),
@@ -2126,7 +2266,34 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                 },
               ),
             // En pantalla completa la cabecera solo vuelve si es donde se lee la medida.
-            if (doc != null && !_planSearching && (!_fullScreen || _headerNeeded)) _header(doc),
+            if (doc != null && !_planSearching && (!_fullScreen || _headerNeeded))
+              // La pista va debajo de la cabecera, tenga una o dos filas de datos.
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _header(doc),
+                  if (tip != null)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        // En horizontal el panel de G-code ocupa la izquierda.
+                        doc is ToolpathDocument && ori == Orientation.landscape
+                            ? _sidePanelWidth(MediaQuery.sizeOf(context).width) + 24
+                            : 12,
+                        8,
+                        84,
+                        0,
+                      ),
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 380),
+                          child: TipCard(tip: tip, step: _tipStep, total: _tips.length, onNext: _nextTip, onClose: _closeTips),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             if (_planSearching && _plan != null)
               Positioned(
                 left: 12,
@@ -2174,7 +2341,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                         : doc is ToolpathDocument && ori == Orientation.portrait
                         ? 250
                         : (_tmf != null ? (_tmf!.multiPlate ? 140 : 70) : 0)),
-                child: Center(child: _toolbar(doc)),
+                child: Center(child: toolbar),
               ),
             if (_draw != null)
               ListenableBuilder(
@@ -2419,7 +2586,12 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
               cam.zoom(e.scrollDelta.dy > 0 ? 0.9 : 1.1);
             }
           },
-          child: GestureDetector(
+          // Para TalkBack es una imagen con nombre, no un botón mudo a pantalla completa.
+          child: Semantics(
+            image: true,
+            label: tr(doc is DrawingDocument ? 'Dibujo' : 'Modelo'),
+            child: GestureDetector(
+            excludeFromSemantics: true,
             onScaleStart: _onScaleStart,
             onScaleEnd: _onScaleEnd,
             onScaleUpdate: _onScaleUpdate,
@@ -2488,6 +2660,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
               ],
             ),
           ),
+          ),
         );
       },
     );
@@ -2497,8 +2670,47 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
   bool get _headerNeeded =>
       _selected.isNotEmpty || _measuring || _measure.isNotEmpty || _stl?.measuring == true || _mesh?.measuring == true || _tmf?.measuring == true;
 
+  /// En un dibujo se elige qué compartir; en lo demás va el archivo tal cual.
+  Future<void> _share() async {
+    final doc = _doc;
+    try {
+      final files = originalFiles(_openedPath!);
+      if (doc is! DrawingDocument) {
+        if (File(files.first).existsSync()) return await shareFiles(files);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(originalGone())));
+        return;
+      }
+      ExportMark? measure;
+      if (_plan == null && _measure.length == 2) {
+        final a = (_measure[0].x, _measure[0].y), b = (_measure[1].x, _measure[1].y);
+        measure = ExportMark(
+          paths: [
+            [a, b],
+          ],
+          dots: [a, b],
+          label: (((a.$1 + b.$1) / 2, (a.$2 + b.$2) / 2), _draw!.len((_measure[1] - _measure[0]).length), 26),
+        );
+      }
+      await showDrawingShareSheet(
+        context,
+        doc,
+        cam,
+        _boundary.currentContext?.size ?? MediaQuery.sizeOf(context),
+        files,
+        plan: _plan,
+        measure: measure,
+      );
+    } catch (e) {
+      debugPrint('Compartir: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('No se ha podido preparar el archivo.'))));
+      }
+    }
+  }
+
   Widget _header(Document doc) {
     return SafeArea(
+      bottom: false,
       child: Padding(
         // En pantalla completa deja libre la esquina del botón de salir.
         padding: EdgeInsets.fromLTRB(12, 8, _fullScreen ? 76 : 12, 0),
@@ -2537,6 +2749,12 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                     ),
                     if (!_fullScreen) ...[
                       const SizedBox(width: 4),
+                      if (Platform.isAndroid && _openedPath != null)
+                        ToolButton(
+                          icon: Icons.ios_share_rounded,
+                          tooltip: tr('Compartir'),
+                          onTap: _share,
+                        ),
                       ToolButton(
                         icon: Icons.fullscreen_rounded,
                         tooltip: tr('Pantalla completa'),
@@ -2763,10 +2981,14 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
       chips.add(InfoChip(Icons.palette_outlined, tr('con color')));
     }
     if (r != null) {
+      final about = r.problemCount > 0 ? '≈ ' : '';
       chips.add(
         InfoChip(
           Icons.scale_outlined,
-          '${r.problemCount > 0 ? '≈ ' : ''}${Units.volume(c.volumeCm3 * 1000)} · ${Units.mass(c.solidGrams)} ${kPrintMaterials[c.material].$1}',
+          tr('hasta {m} macizo · {v}', {
+            'm': '$about${Units.mass(c.solidGrams)} ${kPrintMaterials[c.material].$1}',
+            'v': '$about${Units.volume(c.volumeCm3 * 1000)}',
+          }),
         ),
       );
     } else {
@@ -3484,20 +3706,6 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
               onTap: () => showMissingSheet(context, _plan!, _onPlanLayers),
             ),
           );
-        if (Platform.isAndroid) {
-          items.add(
-            ToolButton(
-              icon: Icons.ios_share_rounded,
-              tooltip: tr('Compartir'),
-              onTap: () => showPlanShareSheet(
-                context,
-                _plan!,
-                cam,
-                _boundary.currentContext?.size ?? MediaQuery.sizeOf(context),
-              ),
-            ),
-          );
-        }
       case DrawingDocument():
         final dc = _draw;
         items
@@ -3665,6 +3873,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
             ),
           );
     }
+    _tipToolbar(doc, items);
     return Glass(
       radius: 24,
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),

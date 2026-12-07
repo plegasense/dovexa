@@ -312,18 +312,7 @@ Future<void> showCutSheet(BuildContext context, DrawingController c) {
                 ],
               ),
               const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  icon: const Icon(Icons.ios_share, size: 18),
-                  label: Text(tr('Guardar DXF de las capas marcadas')),
-                  onPressed: () async {
-                    final base = c.doc.name.replaceAll(RegExp(r'\.[^.]*$'), '');
-                    final bytes = writeDxf(c.doc, layers: c.included, shapes: c.shapes, insUnits: c.chosenInsUnits);
-                    await FilePicker.saveFile(fileName: '${base}_cut.dxf', bytes: bytes);
-                  },
-                ),
-              ),
+              Align(alignment: Alignment.centerLeft, child: _SaveCutDxf(c)),
               const SizedBox(height: 8),
               Text(
                 tr('CAPAS QUE SE CORTAN'),
@@ -512,5 +501,35 @@ Future<void> showReviewSheet(
         ],
       ),
     ),
+  );
+}
+
+/// Guarda el DXF de corte y lo confirma en el propio botón: un aviso quedaría detrás de la hoja.
+class _SaveCutDxf extends StatefulWidget {
+  const _SaveCutDxf(this.c);
+  final DrawingController c;
+
+  @override
+  State<_SaveCutDxf> createState() => _SaveCutDxfState();
+}
+
+class _SaveCutDxfState extends State<_SaveCutDxf> {
+  /// Capas y unidad de lo último guardado: si cambian, el botón vuelve a ofrecer guardar.
+  String? _saved;
+
+  String get _current => '${widget.c.included.toList()..sort()} ${widget.c.chosenInsUnits}';
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    icon: Icon(_saved == _current ? Icons.check_rounded : Icons.download_rounded, size: 18),
+    label: Text(_saved == _current ? tr('Guardado') : tr('Guardar DXF de las capas marcadas')),
+    onPressed: () async {
+      final c = widget.c;
+      final saving = _current;
+      final base = c.doc.name.replaceAll(RegExp(r'\.[^.]*$'), '');
+      final bytes = writeDxf(c.doc, layers: c.included, shapes: c.shapes, insUnits: c.chosenInsUnits);
+      final path = await FilePicker.saveFile(fileName: '${base}_cut.dxf', bytes: bytes);
+      if (mounted && path != null) setState(() => _saved = saving);
+    },
   );
 }

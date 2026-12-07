@@ -80,4 +80,13 @@ void main() {
     expect(parseDuration('7 hours 17 minutes'), 7 * 3600 + 17 * 60);
     expect(parseDuration('1d 2h 3m 4s'), 86400 + 7200 + 180 + 4);
   });
+
+  test('mezcla de G21 y G20 se recuerda', () {
+    CncStats c(String s) => parseGcode(Uint8List.fromList(utf8.encode(s)), 't.nc').stats.cnc!;
+    final mix = c('G21\nM3 S100\nG1 X10 F100\nG20\nG1 X1\n');
+    expect(mix.units, 'mm');
+    expect(mix.mixedUnits, isTrue);
+    expect(c('G21\nM3 S100\nG1 X10 F100\nG21\nG1 X1\n').mixedUnits, isFalse);
+    expect(c('G20\nM3 S100\nG1 X1 F10\n').mixedUnits, isFalse);
+  });
 }

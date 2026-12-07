@@ -72,21 +72,23 @@ class LengthUnit {
 
   /// Longitud con la cantidad justa de decimales: "8,00 mm", "1 234,5 mm".
   String length(double mmValue, {int? digits}) {
-    final v = fromMm(mmValue);
-    if (v.abs() < 1e-9) return '0 $symbol';
+    final v = fromMm(mmValue).abs() < 1e-9 ? 0.0 : fromMm(mmValue);
     final d = digits != null ? (_fineInch ? digits + 2 : digits) : _digits(v.abs());
     return '${_num(v, d)} $symbol';
   }
 
   String area(double mm2) {
     final v = mm2 / (mmPerUnit * mmPerUnit);
-    return '${_num(v, _fineInch ? Units.inDigits2(v.abs()) : _digits(v.abs()))} $symbol²';
+    return '${_num(v, _digits2(v.abs()))} $symbol²';
   }
 
   String volume(double mm3) {
     final v = mm3 / (mmPerUnit * mmPerUnit * mmPerUnit);
-    return '${_num(v, _fineInch ? Units.inDigits2(v.abs()) : _digits(v.abs()))} $symbol³';
+    return '${_num(v, _digits2(v.abs()))} $symbol³';
   }
+
+  /// Áreas y volúmenes: desde mil, la décima ya no dice nada.
+  int _digits2(double a) => _fineInch ? Units.inDigits2(a) : (a >= 1000 ? 0 : _digits(a));
 
   /// En imperial las pulgadas necesitan más decimales que los milímetros (0,0394 in).
   bool get _fineInch => identical(this, inch) && Units.isImperial;

@@ -140,6 +140,18 @@ void main() {
       expect(d.nodes.last.matrix[12], closeTo(2, 1e-9));
     });
 
+    test('X3D con unidad declarada (clásico y XML)', () {
+      final classic = read('u.x3dv', 'PROFILE Interchange\nUNIT length millimetre 0.001\nShape { geometry Box { size 500 2 2 } }', header: '#X3D V3.3 utf8');
+      final xml = File('${Directory.systemTemp.path}/dovexa_vrml_u.x3d')
+        ..writeAsStringSync('<?xml version="1.0"?><X3D version="3.3"><head><unit category="length" name="millimetre" conversionFactor="0.001"/></head><Scene><Shape><Box size="500 2 2"/></Shape></Scene></X3D>');
+      for (final d in [classic, parseVrml(xml.path)]) {
+        final i = d.extra as MeshFileInfo;
+        expect(i.unitMetres, 0.001);
+        expect(i.warnings, isEmpty);
+      }
+      expect((read('nu.wrl', 'Shape { geometry Box { size 500 2 2 } }').extra as MeshFileInfo).unitMetres, isNull);
+    });
+
     test('X3D en XML', () {
       final f = File('${Directory.systemTemp.path}/dovexa_vrml_x.x3d')
         ..writeAsStringSync('<?xml version="1.0"?><X3D version="3.3"><Scene><Transform translation="1 2 3"><Shape><Appearance><Material diffuseColor="1 0 0" transparency="0.5"/></Appearance><Box size="2 2 2"/></Shape></Transform></Scene></X3D>');

@@ -7,10 +7,11 @@ import '../l10n/l10n.dart';
 
 /// Debe coincidir con `version:` de pubspec.yaml (lo comprueba el script de
 /// compilación para Play).
-const String kAppVersion = '1.0.19 (22)';
+const String kAppVersion = '1.0.20 (23)';
 
 /// Dirección pública del código fuente de Dovexa (obligatoria por la GPL-3.0).
 const String kSourceUrl = 'https://github.com/plegasense/dovexa';
+const String kPrivacyUrl = '$kSourceUrl/blob/main/store/politica_privacidad.md';
 
 /// Registra las licencias de los componentes nativos, que Flutter no detecta
 /// por sí solo. Los paquetes de Dart y Flutter se añaden automáticamente.

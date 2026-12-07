@@ -348,8 +348,8 @@ class GcodeLegend extends StatelessWidget {
       case ToolpathColorMode.flow:
         return _gradient(
           [_c(0x38BDF8), _c(0xF43F5E)],
-          '0 mm³/s',
-          '${t.flowMax.toStringAsFixed(1).ldec} mm³/s',
+          Units.flow(0),
+          Units.flow(t.flowMax),
         );
       case ToolpathColorMode.height:
         final bz = t.bounds;
@@ -782,6 +782,8 @@ class CncInfoPanel extends StatelessWidget {
               : sim.diameterOf(tool).toStringAsFixed(sim.diameterOf(tool) % 1 == 0 ? 0 : 2))
           .ldec,
     );
+    // Seleccionado entero: lo que se escriba sustituye al valor, no se añade detrás.
+    ctl.selection = TextSelection(baseOffset: 0, extentOffset: ctl.text.length);
     final v = await showDialog<double>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -790,7 +792,7 @@ class CncInfoPanel extends StatelessWidget {
           controller: ctl,
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(suffixText: Units.symbol),
+          decoration: InputDecoration(suffixText: Units.sym(Units.symbol)),
         ),
         actions: [
           TextButton(
@@ -882,7 +884,9 @@ class CncInfoPanel extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
-              c.units == 'in'
+              c.mixedUnits
+                  ? (Units.isImperial ? tr('Programado en mm y pulgadas (mostrado en pulgadas)') : tr('Programado en mm y pulgadas (mostrado en mm)'))
+                  : c.units == 'in'
                   ? (Units.isImperial ? tr('Programado en pulgadas') : tr('Programado en pulgadas (mostrado en mm)'))
                   : (Units.isImperial ? tr('Programado en mm (mostrado en pulgadas)') : tr('Programado en mm')),
               style: const TextStyle(color: DT.muted),
@@ -938,7 +942,7 @@ class CncInfoPanel extends StatelessWidget {
                 ? '${_len(c.rapidMm)} · ${Units.feedMin(kAssumedRapidMmMin)} ${tr('(supuesto)')}'
                 : _len(c.rapidMm),
           ),
-          _row(tr('Líneas'), '${c.lineCount}'),
+          _row(tr('Líneas'), Units.fmt(c.lineCount.toDouble(), d: 0)),
           _section(Units.tru('LÍMITES (mm)')),
           _row('X', ax(0)),
           _row('Y', ax(1)),
@@ -954,7 +958,7 @@ class CncInfoPanel extends StatelessWidget {
               InkWell(
                 onTap: () => _editDiameter(context, e.number),
                 child: _row(
-                  'T${e.number} · Ø ${Units.isImperial ? Units.fine(sim.diameterOf(e.number)) : '${sim.diameterOf(e.number).toStringAsFixed(sim.diameterOf(e.number) % 1 == 0 ? 0 : 2).ldec} mm'}${sim.assumed.contains(e.number) ? ' ${tr('(supuesto)')}' : ''}',
+                  'T${e.number} · Ø ${Units.isImperial ? Units.fine(sim.diameterOf(e.number)) : '${sim.diameterOf(e.number).toStringAsFixed(sim.diameterOf(e.number) % 1 == 0 ? 0 : 2).ldec} ${Units.sym('mm')}'}${sim.assumed.contains(e.number) ? ' ${tr('(supuesto)')}' : ''}',
                   '${e.number < c.toolSeconds.length && c.toolSeconds[e.number] > 0 ? formatDuration(c.toolSeconds[e.number] * (s.secondsFromSlicer ? s.timeScale : 1)) : ''}'
                       '${e.number < c.toolCutMm.length && c.toolCutMm[e.number] > 0 ? ' · ${_len(c.toolCutMm[e.number])}' : ''}',
                 ),
@@ -968,9 +972,12 @@ class CncInfoPanel extends StatelessWidget {
           if (c.spindleMax > 0)
             _row(
               tr('Husillo'),
-              c.spindleMin == c.spindleMax
-                  ? '${c.spindleMax.round()} rpm'
-                  : '${c.spindleMin.round()} – ${c.spindleMax.round()} rpm',
+              tr('{n} rpm', {
+                'n': [
+                  if (c.spindleMin != c.spindleMax) Units.fmt(c.spindleMin, d: 0),
+                  Units.fmt(c.spindleMax, d: 0),
+                ].join(' – '),
+              }),
             ),
           _row(tr('Refrigerante'), c.coolant ? tr('Sí (M7/M8)') : tr('No')),
         ],

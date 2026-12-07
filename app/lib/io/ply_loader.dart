@@ -6,7 +6,7 @@ import '../model/material.dart';
 import '../model/mesh_info.dart';
 import 'mesh_data.dart';
 import 'mesh_data_extra.dart';
-import 'obj_loader.dart' show guessUpAxis;
+import 'obj_loader.dart' show SiblingFiles, guessUpAxis;
 import 'rich_mesh.dart';
 import 'vrml_geom.dart' show thinGeometry;
 import '../l10n/l10n.dart';
@@ -643,10 +643,10 @@ Object _parsePly(String path) {
   final textures = <SceneTexture>[];
   int? matIdx;
   if (textureFile.isNotEmpty && info.hasUv) {
-    final tex = File('${file.parent.path}/$textureFile');
+    final tex = SiblingFiles([file.parent.path]).find(textureFile);
     final ti = TextureInfo(textureFile, role: 'color');
-    if (tex.existsSync()) {
-      final b = tex.readAsBytesSync();
+    if (tex != null) {
+      final b = File(tex).readAsBytesSync();
       ti.bytes = b.length;
       textures.add(SceneTexture(textureFile, b));
       materials.add(SurfaceMaterial(name: textureFile, texture: 0));

@@ -10,12 +10,15 @@ import android.graphics.RectF
 import android.graphics.Region
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import android.graphics.pdf.PdfRenderer
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import io.flutter.FlutterInjector
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
 import kotlin.math.max
@@ -25,6 +28,7 @@ import kotlin.math.roundToInt
 /// Pinta en un PNG o en una hoja A4 (PDF vectorial) lo que prepara `plan_export.dart`.
 object PlanExport {
     private const val IMAGE_SIDE = 3000f
+    private const val PREVIEW_SIDE = 2400f
     private val background = Color.rgb(10, 18, 20)
 
     /// Letras propias de la app ya cargadas, por su ruta en los recursos de Flutter.
@@ -32,6 +36,32 @@ object PlanExport {
 
     private fun face(assets: AssetManager, asset: String) = faces.getOrPut(asset) {
         Typeface.createFromAsset(assets, FlutterInjector.instance().flutterLoader().getLookupKeyForAsset(asset))
+    }
+
+    /// La primera hoja de un PDF como PNG, para verlo antes de entregarlo.
+    fun preview(pdf: ByteArray, dir: File): ByteArray {
+        val file = File.createTempFile("vista", ".pdf", dir)
+        try {
+            file.writeBytes(pdf)
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                PdfRenderer(fd).use { doc ->
+                    doc.openPage(0).use { page ->
+                        val s = PREVIEW_SIDE / max(page.width, page.height)
+                        val bitmap = Bitmap.createBitmap(
+                            (page.width * s).roundToInt(), (page.height * s).roundToInt(), Bitmap.Config.ARGB_8888,
+                        )
+                        bitmap.eraseColor(Color.WHITE)
+                        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        val out = ByteArrayOutputStream()
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                        bitmap.recycle()
+                        return out.toByteArray()
+                    }
+                }
+            }
+        } finally {
+            file.delete()
+        }
     }
 
     fun render(args: Map<*, *>, assets: AssetManager): ByteArray {
@@ -53,8 +83,10 @@ object PlanExport {
                 c.scale(s, s)
                 c.clipRect(0f, 0f, w, h)
                 c.translate(-left, -top)
-                // Fino: al reducir un plano grande a A4, más grueso tapa los rótulos.
-                draw(c, ops, 0.25f / s, assets)
+                // Cuantos más trazos, más finos: en un plano cargado, más grueso tapa los rótulos.
+                val segments = ops.sumOf { ((it as Map<*, *>)["p"] as? FloatArray)?.size?.div(4) ?: 0 }
+                val points = if (segments < 4000) 0.6f else if (segments < 30000) 0.4f else 0.25f
+                draw(c, ops, points / s, assets)
                 doc.finishPage(page)
                 doc.writeTo(out)
             } finally {
@@ -197,9 +229,18 @@ object PlanExport {
         val width = paint.measureText(s) + 14
         val x = if (op["left"] == true) op.f("x") else op.f("x") - width / 2
         val y = op.f("y")
+        val base = y - (paint.ascent() + paint.descent()) / 2
         paint.color = op.color("bg")
-        c.drawRoundRect(RectF(x, y - 11, x + width, y + 11), 8f, 8f, paint)
+        if (op["halo"] == true) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 3.5f
+            paint.strokeJoin = Paint.Join.ROUND
+            c.drawText(s, x + 7, base, paint)
+            paint.style = Paint.Style.FILL
+        } else {
+            c.drawRoundRect(RectF(x, y - 11, x + width, y + 11), 8f, 8f, paint)
+        }
         paint.color = op.color("c")
-        c.drawText(s, x + 7, y - (paint.ascent() + paint.descent()) / 2, paint)
+        c.drawText(s, x + 7, base, paint)
     }
 }

@@ -294,6 +294,8 @@ Map<String, Object> buildExport(
     'y': y,
     'c': ink(mint),
     'bg': paper ? 0xEBFFFFFF : 0xE6101B1F,
+    // En papel, halo alrededor de las letras: una caja taparía el dibujo.
+    'halo': paper,
   };
   for (final k in marks) {
     final l = k.label;

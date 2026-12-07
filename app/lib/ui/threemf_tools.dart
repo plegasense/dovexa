@@ -431,7 +431,7 @@ String _val(String k, String v) {
   switch (k) {
     case 'layer_height' || 'initial_layer_print_height' || 'first_layer_height':
       final x = double.tryParse(v);
-      return Units.isImperial && x != null ? Units.fine(x) : '${v.ldec} mm';
+      return Units.isImperial && x != null ? Units.fine(x) : '${v.ldec} ${Units.sym('mm')}';
     case 'enable_support' || 'support_material' || 'enable_prime_tower' || 'gap_fill_enabled':
       return yn(v);
     case 'brim_type':
@@ -456,7 +456,7 @@ String _val(String k, String v) {
       return v == 'by object' ? tr('Pieza a pieza') : tr('Capa a capa');
     case 'brim_width':
       final x = double.tryParse(v);
-      return v == '0' ? tr('Sin borde') : (Units.isImperial && x != null ? Units.mm(x) : '$v mm');
+      return v == '0' ? tr('Sin borde') : (Units.isImperial && x != null ? Units.mm(x) : '${v.ldec} ${Units.sym('mm')}');
     case 'raft_layers':
       return v == '0' ? tr('Sin balsa') : tr('{n} capas', {'n': v});
     default:

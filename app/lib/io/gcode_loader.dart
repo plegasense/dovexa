@@ -246,6 +246,7 @@ GcodeData parseGcode(
   var spMin = double.infinity, spMax = 0.0;
   var coolant = false, sawSpindle = false;
   String? units;
+  var mixedUnits = false;
   final envMin = [double.infinity, double.infinity, double.infinity];
   final envMax = [-double.infinity, -double.infinity, -double.infinity];
 
@@ -1016,9 +1017,11 @@ GcodeData parseGcode(
         case 20:
           unit = 25.4;
           units ??= 'in';
+          if (units != 'in') mixedUnits = true;
         case 21:
           unit = 1.0;
           units ??= 'mm';
+          if (units != 'mm') mixedUnits = true;
         case 17 || 18 || 19:
           plane = g;
         case 98:
@@ -1171,9 +1174,11 @@ GcodeData parseGcode(
       case 20:
         unit = 25.4;
         units ??= 'in';
+        if (units != 'in') mixedUnits = true;
       case 21:
         unit = 1.0;
         units ??= 'mm';
+        if (units != 'mm') mixedUnits = true;
       case 17 || 18 || 19:
         plane = gCode;
       case 92:
@@ -1387,6 +1392,7 @@ GcodeData parseGcode(
               envMin: [for (final v in envMin) v.isFinite ? v : 0],
               envMax: [for (final v in envMax) v.isFinite ? v : 0],
               units: units,
+              mixedUnits: mixedUnits,
               coolant: coolant,
               lineCount: lineNo,
               noSpindle: !sawSpindle,

@@ -116,6 +116,7 @@ const Map<String, String> kEn_ui_main = {
   'Ajustes': 'Settings',
   'Acerca de': 'About',
   'Código fuente': 'Source code',
+  'Política de privacidad': 'Privacy policy',
   'Visor CAD gratuito, sin anuncios y sin conexión.': 'Free CAD viewer, no ads and offline.',
   'Dovexa se distribuye bajo la GNU General Public License v3.0.': 'Dovexa is distributed under the GNU General Public License v3.0.',
   'LASzip (codificador aritmético)': 'LASzip (arithmetic coder)',

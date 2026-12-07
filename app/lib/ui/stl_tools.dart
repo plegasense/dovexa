@@ -64,11 +64,26 @@ class OrientationInfo {
 
 /// Una orientación de la pieza sobre la cama y si cabe.
 class FitResult {
-  FitResult(this.label, this.size, this.fits, this.overflow);
-  final String label;
+  FitResult(this.axis, this.size, this.fits, this.overflow);
+  final String? axis; // eje sobre el que se tumba; nulo = tal como está
   final List<double> size; // mm: ancho, fondo, alto sobre la cama
   final bool fits;
   final double overflow; // mm que sobran en el peor eje (0 si cabe)
+}
+
+/// Frase entera para cada caso: no se componen trozos, que en muchos idiomas no concuerdan.
+String fitMessage(FitResult f, BedPreset b) {
+  final a = f.axis;
+  if (!f.fits) {
+    final args = {'o': Units.number(f.overflow), 'a': a};
+    return a == null
+        ? Units.tru('No cabe: sobran {o} mm incluso sin girar.', args)
+        : Units.tru('No cabe: sobran {o} mm incluso tumbada sobre {a}.', args);
+  }
+  final args = {'a': a, 'x': Units.number(b.x, d: 0), 'y': Units.number(b.y, d: 0), 'z': Units.number(b.z, d: 0)};
+  return a == null
+      ? Units.tru('Cabe tal como está ({x} × {y} × {z} mm)', args)
+      : Units.tru('Cabe tumbada sobre {a} ({x} × {y} × {z} mm)', args);
 }
 
 class StlController extends ChangeNotifier {
@@ -428,17 +443,17 @@ class StlController extends ChangeNotifier {
     final s = sizeMm;
     final b = bedPreset;
     final out = <FitResult>[];
-    void add(String label, double w, double d, double h) {
+    void add(String? axis, double w, double d, double h) {
       // La cama permite girar 90° sobre sí misma.
       double over(double bw, double bd) =>
           math.max(0, math.max(w - bw, math.max(d - bd, h - b.z)));
       final o = math.min(over(b.x, b.y), over(b.y, b.x));
-      out.add(FitResult(label, [w, d, h], o <= 0, o));
+      out.add(FitResult(axis, [w, d, h], o <= 0, o));
     }
 
-    add(tr('Tal como está'), s[0], s[1], s[2]);
-    add(tr('Tumbada sobre {a}', {'a': 'X'}), s[0], s[2], s[1]);
-    add(tr('Tumbada sobre {a}', {'a': 'Y'}), s[2], s[1], s[0]);
+    add(null, s[0], s[1], s[2]);
+    add('X', s[0], s[2], s[1]);
+    add('Y', s[2], s[1], s[0]);
     out.sort((a, c) => a.overflow.compareTo(c.overflow));
     return out;
   }
@@ -1355,26 +1370,7 @@ Future<void> showPrintSheet(BuildContext context, StlController c) {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      best.fits
-                          ? (best.label == tr('Tal como está')
-                                ? Units.tru(
-                                    'Cabe tal como está ({x} × {y} × {z} mm)',
-                                    {
-                                      'x': Units.number(c.bedPreset.x, d: 0),
-                                      'y': Units.number(c.bedPreset.y, d: 0),
-                                      'z': Units.number(c.bedPreset.z, d: 0),
-                                    },
-                                  )
-                                : Units.tru('Cabe {l} ({x} × {y} × {z} mm)', {
-                                    'l': best.label.lowerFirst,
-                                    'x': Units.number(c.bedPreset.x, d: 0),
-                                    'y': Units.number(c.bedPreset.y, d: 0),
-                                    'z': Units.number(c.bedPreset.z, d: 0),
-                                  }))
-                          : Units.tru('No cabe: sobran {o} mm incluso {l}.', {
-                              'o': Units.number(best.overflow),
-                              'l': best.label.lowerFirst,
-                            }),
+                      fitMessage(best, c.bedPreset),
                       style: TextStyle(
                         fontWeight: FontWeight.w600,
                         color: best.fits ? DT.mint : DT.orangeSoft,

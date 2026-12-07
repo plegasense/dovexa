@@ -2,9 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../model/unit_system.dart';
 import 'glass.dart';
 import 'logo.dart';
 import 'recents.dart';
+import 'samples.dart';
 import 'settings_sheet.dart';
 import 'theme.dart';
 import '../l10n/l10n.dart';
@@ -71,11 +73,21 @@ class _HomeViewState extends State<HomeView>
   )..forward();
   List<RecentFile> _recents = [];
 
+  /// «Probar con un ejemplo»: solo hasta que se abre el primer archivo propio.
+  bool _offerSample = false;
+
   @override
   void initState() {
     super.initState();
     RecentsStore.load().then((r) {
-      if (mounted) setState(() => _recents = r);
+      // Quien ya venía usando la app no ve nada nuevo, y borrar los recientes no lo trae de vuelta.
+      if (r.isNotEmpty) Units.markSeen('own_file');
+      if (mounted) {
+        setState(() {
+          _recents = r;
+          _offerSample = !Units.seen.contains('own_file');
+        });
+      }
     });
   }
 
@@ -198,16 +210,20 @@ class _HomeViewState extends State<HomeView>
         SafeArea(
           child: LayoutBuilder(
             builder: (context, c) {
-              final compact = c.maxHeight < 640;
               final recents = _recents.take(3).toList();
-              return SingleChildScrollView(
-                  child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: c.maxHeight),
-                child: IntrinsicHeight(
-                    child: Column(
-                children: [
-                  const Spacer(flex: 3),
-                  AnimatedBuilder(
+              final recentsH = recents.isEmpty ? 0.0 : 64.0 * recents.length + 14;
+              // Apaisado en un móvil: logo a un lado y botones al otro, para que «Abrir archivo» se vea.
+              final side = c.maxWidth > c.maxHeight && c.maxHeight < 600 && c.maxWidth >= 560;
+              // En una ventana muy baja (pantalla dividida) sobra el dibujo, no el botón.
+              final noMark = !side && c.maxHeight < 249 + recentsH;
+              // El logo se dibuja un 27 % más alto que su caja: se le reserva ese hueco y,
+              // si los recientes dejan poco sitio, encoge en vez de salirse por arriba.
+              final rest = 252 + recentsH + (_offerSample ? 48 : 0);
+              final base = c.maxHeight < 420 ? 96.0 : (c.maxHeight < 640 ? 150.0 : 210.0);
+              final logo = side
+                  ? ((c.maxHeight - 90) / 1.28).clamp(64.0, 210.0)
+                  : ((c.maxHeight - rest) / 1.28).clamp(96.0, base);
+              final mark = AnimatedBuilder(
                     animation: _c,
                     builder: (_, __) => Transform.translate(
                       offset: Offset(0, (1 - logoT.value) * 14),
@@ -215,15 +231,14 @@ class _HomeViewState extends State<HomeView>
                         opacity: Curves.easeOut.transform(
                           (logoT.value * 2).clamp(0.0, 1.0),
                         ),
-                        child: DovexaLogo(
-                          size: c.maxHeight < 420 ? 96 : (compact ? 150 : 210),
-                          explode: logoT.value,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(vertical: logo * 0.14),
+                          child: DovexaLogo(size: logo, explode: logoT.value),
                         ),
                       ),
                     ),
-                  ),
-                  SizedBox(height: c.maxHeight < 420 ? 14 : (compact ? 26 : 40)),
-                  FadeTransition(
+                  );
+              final word = FadeTransition(
                     opacity: wordT,
                     child: SlideTransition(
                       position: Tween(
@@ -239,9 +254,8 @@ class _HomeViewState extends State<HomeView>
                         ),
                       ),
                     ),
-                  ),
-                  const Spacer(flex: 3),
-                  FadeTransition(
+                  );
+              final body = FadeTransition(
                     opacity: bodyT,
                     child: SlideTransition(
                       position: Tween(
@@ -286,6 +300,12 @@ class _HomeViewState extends State<HomeView>
                                   ),
                                 ),
                                 const SizedBox(height: 4),
+                                if (_offerSample)
+                                  TextButton(
+                                    onPressed: () => showSamplesSheet(context),
+                                    style: TextButton.styleFrom(foregroundColor: DT.orangeSoft),
+                                    child: Text(tr('Probar con un ejemplo'), style: const TextStyle(fontSize: 14)),
+                                  ),
                                 TextButton(
                                   onPressed: _showFormats,
                                   style: TextButton.styleFrom(
@@ -315,10 +335,40 @@ class _HomeViewState extends State<HomeView>
                         ),
                       ),
                     ),
+                  );
+              if (side) {
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [mark, const SizedBox(height: 12), word],
+                      ),
+                    ),
+                    SizedBox(
+                      width: math.min(480, c.maxWidth * 0.55),
+                      child: Center(child: SingleChildScrollView(child: body)),
+                    ),
+                  ],
+                );
+              }
+              return SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: c.maxHeight),
+                  child: IntrinsicHeight(
+                    child: Column(
+                      children: [
+                        const Spacer(flex: 3),
+                        if (!noMark) ...[mark, const SizedBox(height: 12)],
+                        word,
+                        const Spacer(flex: 3),
+                        body,
+                        const SizedBox(height: 8),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 8),
-                ],
-              ))));
+                ),
+              );
             },
           ),
         ),
@@ -360,15 +410,7 @@ class _RecentRow extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  r.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
-                  ),
-                ),
+                child: _MiddleEllipsis(r.name),
               ),
               const SizedBox(width: 8),
               Text(ago, style: const TextStyle(color: DT.muted, fontSize: 12)),
@@ -377,6 +419,44 @@ class _RecentRow extends StatelessWidget {
         ),
       ),
     ),
+  );
+}
+
+/// Un nombre largo se corta por el medio: el final distingue la versión y la extensión.
+class _MiddleEllipsis extends StatelessWidget {
+  const _MiddleEllipsis(this.name);
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      const style = TextStyle(fontWeight: FontWeight.w600, fontSize: 14);
+      final measured = DefaultTextStyle.of(context).style.merge(style);
+      final scaler = MediaQuery.textScalerOf(context);
+      bool fits(String s) {
+        final p = TextPainter(
+          text: TextSpan(text: s, style: measured),
+          textScaler: scaler,
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout();
+        final ok = p.width <= c.maxWidth;
+        p.dispose();
+        return ok;
+      }
+
+      final all = name.characters;
+      String cut(int n) => '${all.take(n - n ~/ 2)}…${all.takeLast(n ~/ 2)}';
+      var shown = name;
+      if (!fits(name)) {
+        var n = all.length - 1;
+        while (n > 2 && !fits(cut(n))) {
+          n--;
+        }
+        shown = cut(n);
+      }
+      return Text(shown, semanticsLabel: name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    },
   );
 }
 

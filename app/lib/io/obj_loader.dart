@@ -28,14 +28,31 @@ class SiblingFiles {
     return m;
   });
 
+  /// Ruta sin `.` ni `..`.
+  static String _clean(String path) {
+    final out = <String>[];
+    for (final s in path.split('/')) {
+      if (s == '..' && out.isNotEmpty && out.last.isNotEmpty && out.last != '..') {
+        out.removeLast();
+      } else if (s != '.') {
+        out.add(s);
+      }
+    }
+    return out.join('/');
+  }
+
+  /// Carpeta de la que una referencia no puede salir: la del modelo o, si salió de un ZIP, la del ZIP extraído.
+  static String _root(String dir) => RegExp(r'^.*/dovexa_zip/\d+(?=/|$)').stringMatch(dir) ?? dir;
+
   /// Ruta del archivo [ref] (relativa o con separadores de Windows) si existe.
+  /// Un modelo no puede alcanzar con `..` los demás archivos de la app.
   String? find(String ref) {
     var r = ref.trim().replaceAll('\\', '/');
     if (r.startsWith('file://')) r = Uri.decodeFull(r.substring(7));
     final base = r.split('/').last;
     for (final d in dirs) {
-      final direct = File('$d/$r');
-      if (direct.existsSync()) return direct.path;
+      final direct = _clean('$d/$r');
+      if (direct.startsWith('${_clean(_root(d))}/') && File(direct).existsSync()) return direct;
       final hit = _list(d)[base.toLowerCase()];
       if (hit != null) return hit;
     }

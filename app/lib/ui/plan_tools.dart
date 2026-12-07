@@ -1284,13 +1284,24 @@ class PlanCard extends StatelessWidget {
   }
 }
 
+/// Número tecleado: «1.234,5», «1,234.5», «1 234,5» o «12,5». Con los dos signos, el último es el decimal.
+double? parseTyped(String text) {
+  var s = text.replaceAll(RegExp(r'\s'), '');
+  final comma = s.lastIndexOf(','), dot = s.lastIndexOf('.');
+  if (comma >= 0 && dot >= 0) s = s.replaceAll(comma > dot ? '.' : ',', '');
+  return double.tryParse(s.replaceAll(',', '.'));
+}
+
 /// Pide la medida real tras marcar sus dos extremos.
 Future<void> askRealLength(BuildContext context, PlanController c) async {
   final input = TextEditingController();
   final value = await showDialog<double>(
     context: context,
     builder: (ctx) {
-      void accept() => Navigator.pop(ctx, double.tryParse(input.text.trim().replaceAll(',', '.')));
+      void accept() {
+        final v = parseTyped(input.text);
+        if (v != null) Navigator.pop(ctx, v);
+      }
       return AlertDialog(
         title: Text(tr('¿Cuánto mide de verdad?')),
         content: TextField(

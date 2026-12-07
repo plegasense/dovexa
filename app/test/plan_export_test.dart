@@ -7,6 +7,8 @@ import 'package:dovexa/model/document.dart';
 import 'package:dovexa/model/lines.dart';
 import 'package:dovexa/model/mesh.dart' show Bounds;
 import 'package:dovexa/model/plan_export.dart';
+import 'package:dovexa/render/camera.dart';
+import 'package:dovexa/ui/plan_share.dart' show wholeView;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
@@ -147,4 +149,58 @@ void main() {
       ..paperUnit = 0;
     expect(dxf(), contains('\$INSUNITS\n 70\n1\n'));
   });
+
+  test('el PDF de todo el dibujo recoge también lo que no está en pantalla', () {
+    final doc = _doc();
+    // Vista de plano muy acercada a la primera línea.
+    final close = OrbitCamera()
+      ..ortho = true
+      ..yaw = -math.pi / 2
+      ..pitch = math.pi / 2 - 0.001
+      ..distance = 5;
+    final (cam, view) = wholeView(doc, close);
+    expect(view.longestSide, 1000);
+    final out = buildExport(
+      doc,
+      matrix: cam.projection(view.width / view.height) * cam.viewMatrix(),
+      width: view.width,
+      height: view.height,
+      pxPerUnit: view.height / (2 * cam.distance * math.tan(cam.fovY / 2)),
+      paper: true,
+    );
+    final p = [
+      for (final o in out['ops'] as List<Map<String, Object>>)
+        if (o['t'] == 'lines') ...(o['p'] as Float32List),
+    ];
+    // Las dos líneas de la capa visible, enteras y dentro de la hoja.
+    expect(p, hasLength(8));
+    for (var i = 0; i < p.length; i += 2) {
+      expect(p[i], inInclusiveRange(0, view.width));
+      expect(p[i + 1], inInclusiveRange(0, view.height));
+    }
+  });
+
+  for (final plan in [true, false]) {
+    test('el PDF de todo el dibujo alcanza los rótulos de fuera (plano: $plan)', () {
+      final doc = _doc();
+      if (!plan) doc.layers = [];
+      doc.texts.add(DrawingText(0, -40, 4, 0, 'VISTA FRONTAL', layer: 'Ve'));
+      final top = OrbitCamera()
+        ..ortho = true
+        ..yaw = -math.pi / 2
+        ..pitch = math.pi / 2 - 0.001;
+      final (cam, view) = wholeView(doc, top);
+      final out = buildExport(
+        doc,
+        matrix: cam.projection(view.width / view.height) * cam.viewMatrix(),
+        width: view.width,
+        height: view.height,
+        pxPerUnit: view.height / (2 * cam.distance * math.tan(cam.fovY / 2)),
+        paper: true,
+      );
+      final o = (out['ops'] as List<Map<String, Object>>).firstWhere((o) => o['s'] == 'VISTA FRONTAL');
+      expect(o['x'], inInclusiveRange(0, view.width));
+      expect(o['y'], inInclusiveRange(0, view.height));
+    });
+  }
 }

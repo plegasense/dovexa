@@ -135,16 +135,16 @@ class Units {
   /// Medida de un diámetro/valor ya redondeado en mm con `toStringAsFixed`, sin separadores de miles.
   /// Equivale a '${mm.toStringAsFixed(d)} ${sym('mm')}' en métrico.
   static String plain(double mm, {int d = 1}) {
-    if (!isImperial) return '${mm.toStringAsFixed(d).ldec} ${sym('mm')}';
+    if (!isImperial) return '${fmt(mm, d: d)} ${sym('mm')}';
     final v = mm / kMmPerInch;
-    return '${v.toStringAsFixed(inDigits(v.abs())).ldec} ${sym('in')}';
+    return '${fmt(v, d: inDigits(v.abs()))} ${sym('in')}';
   }
 
   /// Sólo el número con `toStringAsFixed` (sin separadores de miles) en la unidad mostrada: cotas Z, límites…
   static String plainNum(double mm, {int d = 1}) {
-    if (!isImperial) return mm.toStringAsFixed(d).ldec;
+    if (!isImperial) return fmt(mm, d: d);
     final v = mm / kMmPerInch;
-    return v.toStringAsFixed(inDigits(v.abs())).ldec;
+    return fmt(v, d: inDigits(v.abs()));
   }
 
   /// Tres medidas con `toStringAsFixed(d)` y «mm» al final (resúmenes de G-code); en imperial, [dims].
@@ -155,7 +155,7 @@ class Units {
 
   /// Recorridos largos con `toStringAsFixed`: "12,34 m" / "850 mm" (con punto decimal, como el G-code).
   static String farPlain(double mm) {
-    if (!isImperial) return mm >= 10000 ? '${(mm / 1000).toStringAsFixed(2).ldec} ${sym('m')}' : '${mm.toStringAsFixed(0).ldec} ${sym('mm')}';
+    if (!isImperial) return mm >= 10000 ? '${fmt(mm / 1000, d: 2)} ${sym('m')}' : '${fmt(mm, d: 0)} ${sym('mm')}';
     return far(mm);
   }
 
@@ -167,8 +167,8 @@ class Units {
 
   /// Rango de avances en mm/min: "300 – 1200 mm/min" · "11.8 – 47.2 in/min".
   static String feedRange(double aMmMin, double bMmMin) {
-    if (!isImperial) return '${aMmMin.round()} – ${bMmMin.round()} ${sym('mm/min')}';
-    String n(double v) => (v / kMmPerInch).toStringAsFixed(1).ldec;
+    if (!isImperial) return '${fmt(aMmMin, d: 0)} – ${fmt(bMmMin, d: 0)} ${sym('mm/min')}';
+    String n(double v) => fmt(v / kMmPerInch);
     return '${n(aMmMin)} – ${n(bMmMin)} ${sym('in/min')}';
   }
 
@@ -254,9 +254,9 @@ class Units {
 
   /// Avance en mm/min → "1200 mm/min" · "47,2 in/min".
   static String feedMin(double mmPerMin, {int d = 0}) {
-    if (!isImperial) return '${mmPerMin.toStringAsFixed(d).ldec} ${sym('mm/min')}';
+    if (!isImperial) return '${fmt(mmPerMin, d: d)} ${sym('mm/min')}';
     final v = mmPerMin / kMmPerInch;
-    return '${v.toStringAsFixed(v >= 100 ? 0 : 1).ldec} ${sym('in/min')}';
+    return '${fmt(v, d: v >= 100 ? 0 : 1)} ${sym('in/min')}';
   }
 
   /// Avance en mm/s → "60 mm/s" · "2,36 in/s".
@@ -264,6 +264,13 @@ class Units {
     if (!isImperial) return '${mmPerSec.toStringAsFixed(d).ldec} ${sym('mm/s')}';
     final v = mmPerSec / kMmPerInch;
     return '${v.toStringAsFixed(v >= 10 ? 1 : 2).ldec} ${sym('in/s')}';
+  }
+
+  /// Caudal de plástico en mm³/s → "12,5 mm³/s" · "0,0008 in³/s".
+  static String flow(double mm3s) {
+    if (!isImperial) return '${fmt(mm3s, d: mm3s == 0 ? 0 : 1)} ${sym('mm')}³/s';
+    final v = mm3s / (kMmPerInch * kMmPerInch * kMmPerInch);
+    return '${fmt(v, d: v == 0 ? 0 : 4)} ${sym('in³')}/s';
   }
 
   /// Densidad de puntos por m² → número por ft² (0,0929 m² = 1 ft²).
@@ -274,17 +281,19 @@ class Units {
   /// Factor para pasar un valor de la nube a lo que se muestra: en imperial, las nubes en metros (u otra unidad
   /// métrica conocida) pasan a pies; las que ya están en pies, en grados o sin unidad no cambian.
   static double cloudFactor(CloudInfo i) {
-    if (!isImperial || i.geographic || i.mmPerUnit == null || i.unit.isEmpty) return 1;
+    if (i.geographic || i.mmPerUnit == null || i.unit.isEmpty) return 1;
     final m = i.mmPerUnit!;
-    if (m >= 304.7 && m <= 304.9) return 1;
-    return m / 304.8;
+    final feet = m >= 304.7 && m <= 304.9;
+    if (isImperial) return feet ? 1 : m / 304.8;
+    // Con «Métrico» elegido expresamente, una nube en pies pasa a metros (como STEP y DXF).
+    return system == UnitSystem.metric && feet ? m / 1000 : 1;
   }
 
   /// Sufijo de unidad de la nube con espacio inicial: " m", " ft", "°" o "".
   static String cloudLabel(CloudInfo i) {
     if (i.geographic) return '°';
     if (i.unit.isEmpty) return '';
-    return cloudFactor(i) == 1 ? ' ${sym(i.unit)}' : ' ${sym('ft')}';
+    return cloudFactor(i) == 1 ? ' ${sym(i.unit)}' : ' ${sym(isImperial ? 'ft' : 'm')}';
   }
 
   /// Densidad (puntos por m²) en la unidad mostrada: por ft² en imperial.
@@ -350,6 +359,8 @@ class Units {
       if (lg is String) L.apply(lg);
       final print3d = m['print'];
       if (print3d is Map<String, dynamic>) printPrefs = print3d;
+      final done = m['seen'];
+      if (done is List) seen.addAll(done.whereType<String>());
       final name = m['units'];
       for (final s in UnitSystem.values) {
         if (s.name == name) system = s;
@@ -364,6 +375,30 @@ class Units {
       await _serial(() async {
         final m = await _readPrefs();
         m['units'] = s.name;
+        final f = await _prefsFile();
+        await f.writeAsString(jsonEncode(m));
+      });
+    } catch (_) {}
+  }
+
+  /// Tutorial y pistas que ya se han mostrado.
+  static final Set<String> seen = {};
+
+  static Future<void> markSeen(String key) async {
+    if (seen.add(key)) await _saveSeen();
+  }
+
+  static Future<void> resetSeen() async {
+    // Repetir el tutorial no borra que ya se ha abierto un archivo propio.
+    seen.removeWhere((k) => k != 'own_file');
+    await _saveSeen();
+  }
+
+  static Future<void> _saveSeen() async {
+    try {
+      await _serial(() async {
+        final m = await _readPrefs();
+        m['seen'] = seen.toList();
         final f = await _prefsFile();
         await f.writeAsString(jsonEncode(m));
       });

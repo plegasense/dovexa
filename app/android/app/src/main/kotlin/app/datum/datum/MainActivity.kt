@@ -6,12 +6,15 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.OutputStream
 import java.util.concurrent.Executors
 
 /// FileProvider propio para que no choque con el de ningún plugin.
@@ -23,6 +26,8 @@ class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var pending: String? = null
     private var asked = false
+    /// Guardado a la espera de que el usuario elija dónde.
+    private var saving: Pair<MethodChannel.Result, (OutputStream) -> Unit>? = null
     private var restored = false
     /// El archivo a la vista: si Android cierra la app en segundo plano, al volver se reabre.
     private var current: String? = null
@@ -58,13 +63,24 @@ class MainActivity : FlutterActivity() {
                     current = call.arguments as String?
                     result.success(null)
                 }
-                "render" -> render(call.arguments as Map<*, *>, result)
+                "render" -> background("render", result) { PlanExport.render(call.arguments as Map<*, *>, assets) }
                 "share" -> try {
-                    share(call.argument("name")!!, call.argument("mime")!!, call.argument("bytes")!!)
+                    val file = File(outDir(), call.argument("name")!!)
+                    file.writeBytes(call.argument("bytes")!!)
+                    share(listOf(file), call.argument("mime")!!)
                     result.success(null)
                 } catch (e: Exception) {
                     result.error("share", e.message, null)
                 }
+                "shareFiles" -> shareFiles((call.arguments as List<*>).map { File(it as String) }, result)
+                "save" -> save(call, result)
+                "view" -> try {
+                    view(Uri.parse(call.argument("uri")), call.argument("mime")!!)
+                    result.success(null)
+                } catch (e: Exception) {
+                    result.error("view", e.message, null)
+                }
+                "preview" -> background("preview", result) { PlanExport.preview(call.arguments as ByteArray, cacheDir) }
                 else -> result.notImplemented()
             }
         }
@@ -73,29 +89,99 @@ class MainActivity : FlutterActivity() {
         if (!old) handle(intent, initial = true)
     }
 
-    private fun render(args: Map<*, *>, result: MethodChannel.Result) {
+    private fun background(code: String, result: MethodChannel.Result, work: () -> ByteArray) {
         Thread {
-            val made = runCatching { PlanExport.render(args, assets) }
+            val made = runCatching(work)
             Handler(Looper.getMainLooper()).post {
-                made.fold({ result.success(it) }, { result.error("render", it.toString(), null) })
+                made.fold({ result.success(it) }, { result.error(code, it.toString(), null) })
             }
         }.start()
     }
 
+    /// El archivo abierto, tal cual, con los que se le añadieron. Se copia aparte porque puede ser grande.
+    private fun shareFiles(sources: List<File>, result: MethodChannel.Result) {
+        copier.execute {
+            val made = runCatching {
+                val dir = outDir()
+                sources.map { it.copyTo(File(dir, it.name), overwrite = true) }
+            }
+            Handler(Looper.getMainLooper()).post {
+                made.mapCatching { share(it, "application/octet-stream") }
+                    .fold({ result.success(null) }, { result.error("share", it.message, null) })
+            }
+        }
+    }
+
     /// La salida va aparte de lo recibido: `compartido` se borra con cada archivo que llega.
-    private fun share(name: String, mime: String, bytes: ByteArray) {
+    private fun outDir(): File {
         val dir = File(cacheDir, "salida")
         dir.deleteRecursively()
         dir.mkdirs()
-        val file = File(dir, name)
-        file.writeBytes(bytes)
-        val uri = FileProvider.getUriForFile(this, "$packageName.salida", file)
-        val send = Intent(Intent.ACTION_SEND)
+        return dir
+    }
+
+    private fun share(files: List<File>, mime: String) {
+        val uris = ArrayList(files.map { FileProvider.getUriForFile(this, "$packageName.salida", it) })
+        val send = Intent(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE)
             .setType(mime)
-            .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        send.clipData = ClipData.newRawUri(name, uri)
-        startActivity(Intent.createChooser(send, null))
+        if (uris.size == 1) {
+            send.putExtra(Intent.EXTRA_STREAM, uris[0])
+        } else {
+            send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        }
+        val clip = ClipData.newRawUri(files[0].name, uris[0])
+        uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+        send.clipData = clip
+        val chooser = Intent.createChooser(send, null)
+        // Que Dovexa no se ofrezca a sí misma.
+        chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(componentName))
+        startActivity(chooser)
+    }
+
+    /// El usuario elige dónde; el contenido viene en memoria (`bytes`) o de un archivo (`path`).
+    private fun save(call: MethodCall, result: MethodChannel.Result) {
+        if (saving != null) return result.error("save", "busy", null)
+        val bytes: ByteArray? = call.argument("bytes")
+        val path: String? = call.argument("path")
+        saving = result to { out ->
+            if (bytes != null) out.write(bytes) else File(path!!).inputStream().use { it.copyTo(out) }
+        }
+        try {
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(call.argument("mime"))
+                .putExtra(Intent.EXTRA_TITLE, call.argument<String>("name"))
+            startActivityForResult(intent, SAVE)
+        } catch (e: Exception) {
+            saving = null
+            result.error("save", e.message, null)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != SAVE) return super.onActivityResult(requestCode, resultCode, data)
+        val (result, write) = saving ?: return
+        saving = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) return result.success(null)
+        copier.execute {
+            val made = runCatching { contentResolver.openOutputStream(uri, "wt")!!.use(write) }
+            // A medias no sirve: se quita.
+            if (made.isFailure) runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
+            Handler(Looper.getMainLooper()).post {
+                made.fold({ result.success(uri.toString()) }, { result.error("save", it.message, null) })
+            }
+        }
+    }
+
+    private fun view(uri: Uri, mime: String) {
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, mime)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        intent.clipData = ClipData.newRawUri(null, uri)
+        // Dovexa no muestra PDF ni imágenes: que no se ofrezca.
+        startActivity(Intent.createChooser(intent, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(componentName)))
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -135,6 +221,12 @@ class MainActivity : FlutterActivity() {
             }
         }
         name = name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        // Otra app no puede pedir con file:// un archivo privado de Dovexa: se trata como ilegible.
+        if (uri.scheme == "file") {
+            val own = File(applicationInfo.dataDir).canonicalPath + "/"
+            val target = runCatching { File(uri.path!!).canonicalPath }.getOrNull()
+            if (target == null || target.startsWith(own)) return File(cacheDir, "rechazado/$name")
+        }
         val dir = File(cacheDir, "compartido")
         // El archivo abierto no se borra: puede estar leyéndose todavía.
         val keep = delivered?.parentFile
@@ -148,5 +240,9 @@ class MainActivity : FlutterActivity() {
             out.delete()
         }
         return out
+    }
+
+    private companion object {
+        const val SAVE = 4711
     }
 }

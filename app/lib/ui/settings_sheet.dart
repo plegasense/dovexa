@@ -5,8 +5,10 @@ import '../l10n/l10n.dart';
 import '../model/unit_system.dart';
 import 'language_sheet.dart';
 import 'licenses.dart';
+import 'samples.dart';
 import 'stl_tools.dart' show dovexaSheet, sheetTitle;
 import 'theme.dart';
+import 'tutorial.dart' show tutorialReplay;
 import 'units_sheet.dart';
 
 /// Ajustes: unidades, idioma y «Acerca de».
@@ -15,7 +17,7 @@ Future<void> showSettingsSheet(BuildContext context) {
     context,
     ValueListenableBuilder<String>(
       valueListenable: L.choice,
-      builder: (ctx, _, _) => Column(
+      builder: (ctx, _, _) => SingleChildScrollView(child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -40,13 +42,30 @@ Future<void> showSettingsSheet(BuildContext context) {
         ),
         Builder(
           builder: (ctx) => _Row(
+            icon: Icons.play_circle_outline_rounded,
+            title: tr('Ver el tutorial'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              tutorialReplay.value++;
+            },
+          ),
+        ),
+        Builder(
+          builder: (ctx) => _Row(
+            icon: Icons.category_outlined,
+            title: tr('Archivos de ejemplo'),
+            onTap: () => showSamplesSheet(ctx),
+          ),
+        ),
+        Builder(
+          builder: (ctx) => _Row(
             icon: Icons.info_outline_rounded,
             title: tr('Acerca de'),
             onTap: () => showAboutSheet(ctx),
           ),
         ),
       ],
-    ),
+    )),
     ),
   );
 }
@@ -67,20 +86,9 @@ Future<void> showAboutSheet(BuildContext context) {
           Text(tr('Licencia'), style: const TextStyle(fontSize: 13, color: DT.muted)),
           const Text('GNU GPL v3.0', style: TextStyle(fontSize: 15)),
           const SizedBox(height: 12),
-          Text(tr('Código fuente'), style: const TextStyle(fontSize: 13, color: DT.muted)),
-          Row(
-            children: [
-              const Expanded(
-                child: SelectableText(kSourceUrl, style: TextStyle(fontSize: 15)),
-              ),
-              IconButton(
-                tooltip: tr('Copiar'),
-                icon: const Icon(Icons.copy_rounded, size: 18),
-                onPressed: () =>
-                    Clipboard.setData(const ClipboardData(text: kSourceUrl)),
-              ),
-            ],
-          ),
+          ..._link(tr('Código fuente'), kSourceUrl),
+          const SizedBox(height: 12),
+          ..._link(tr('Política de privacidad'), kPrivacyUrl),
           const SizedBox(height: 8),
           _Row(
             icon: Icons.description_outlined,
@@ -92,6 +100,21 @@ Future<void> showAboutSheet(BuildContext context) {
     ),
   );
 }
+
+/// Dirección que se puede seleccionar o copiar (la app no abre Internet).
+List<Widget> _link(String title, String url) => [
+  Text(title, style: const TextStyle(fontSize: 13, color: DT.muted)),
+  Row(
+    children: [
+      Expanded(child: SelectableText(url, style: const TextStyle(fontSize: 15))),
+      IconButton(
+        tooltip: tr('Copiar'),
+        icon: const Icon(Icons.copy_rounded, size: 18),
+        onPressed: () => Clipboard.setData(ClipboardData(text: url)),
+      ),
+    ],
+  ),
+];
 
 class _Row extends StatelessWidget {
   const _Row({required this.icon, required this.title, this.value, required this.onTap});

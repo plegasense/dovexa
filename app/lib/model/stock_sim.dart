@@ -88,7 +88,7 @@ class StockSim {
   final Map<int, double> diameter = {};
   final Set<int> ball = {};
 
-  /// Herramientas cuyo diámetro no consta en el archivo (se supone o lo fija el usuario).
+  /// Herramientas cuyo diámetro no consta en el archivo (se supone, hasta que lo fije el usuario).
   final Set<int> assumed = {};
   late final double defaultDiameter;
   late final double x0, y0, cell, zTop, zBottom;
@@ -105,7 +105,7 @@ class StockSim {
   /// Cambia el diámetro de una herramienta y reinicia la simulación.
   void setDiameter(int tool, double d) {
     diameter[tool] = d;
-    assumed.add(tool);
+    assumed.remove(tool); // lo ha dicho el usuario: ya no es un supuesto
     _disk.remove(tool);
     reset();
   }

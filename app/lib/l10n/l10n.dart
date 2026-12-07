@@ -42,9 +42,8 @@ class L {
   static String get thousands => switch (lang) {
     'en' || 'ja' || 'ko' || 'zh' || 'tw' || 'th' || 'hi' => ',',
     'de' || 'it' || 'pt' || 'tr' || 'nl' || 'id' || 'vi' => '.',
-    'fr' => '\u202f',
     'ru' || 'pl' || 'cs' || 'uk' || 'sv' => '\u00a0',
-    _ => ' ',
+    _ => '\u202f', // es y fr: espacio fino que no parte la cifra
   };
 
   /// Nombre de cada idioma en su propia lengua, para el selector.
@@ -138,7 +137,11 @@ extension LocalNumber on String {
 }
 
 /// «50 %» o «50%», según el idioma.
-String pct(Object n) => const {'en', 'ja', 'ko', 'tw', 'zh'}.contains(L.lang) ? '$n%' : '$n %';
+String pct(Object n) => switch (L.lang) {
+  'tr' => '%$n',
+  'en' || 'ja' || 'ko' || 'tw' || 'zh' || 'th' || 'hi' || 'id' || 'vi' => '$n%',
+  _ => '$n %',
+};
 
 /// Separador de miles del idioma.
 String get kThousands => L.thousands;

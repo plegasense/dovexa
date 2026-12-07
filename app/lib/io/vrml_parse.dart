@@ -53,6 +53,9 @@ class VrmlDoc {
   /// `ROUTE a.b TO c.d`: (nodo origen, evento origen, nodo destino, campo destino).
   final routes = <(String, String, String, String)>[];
   int nodeCount = 0;
+
+  /// Metros por unidad declarados con `UNIT length` (X3D).
+  double? unitMetres;
 }
 
 /// Quita comillas y secuencias de escape de una cadena VRML.
@@ -523,6 +526,10 @@ class VrmlParser {
         _protoDef();
       } else if (t.eq(i, 'PROFILE') || t.eq(i, 'COMPONENT')) {
         i = (i + 2 <= t.length) ? i + 2 : t.length;
+      } else if (t.eq(i, 'UNIT') && i + 3 < t.length && t.eq(i + 1, 'length')) {
+        final f = double.tryParse(t[i + 3]);
+        if (f != null && f > 0 && f.isFinite) doc.unitMetres = f;
+        i += 4;
       } else if (t.eq(i, 'META') || t.eq(i, 'UNIT') || t.eq(i, 'IMPORT') || t.eq(i, 'EXPORT')) {
         i = (i + 3 <= t.length) ? i + 3 : t.length;
       } else if (_isNodeStart()) {

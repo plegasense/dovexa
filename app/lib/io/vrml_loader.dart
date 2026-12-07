@@ -395,7 +395,8 @@ void _finishInfo(_Ctx c, String path) {
   if (c.badFaces > 0) info.warnings.add(tr('{n} caras con índices no válidos se han omitido.', {'n': c.badFaces}));
   final ext = _worldExtent(c);
   info.sizeNote = ext;
-  if (ext > 400 || (ext > 0 && ext < 0.01)) {
+  info.unitMetres = c.doc.unitMetres;
+  if (info.unitMetres == null && (ext > 400 || (ext > 0 && ext < 0.01))) {
     info.warnings.add(
       ext > 400
           ? tr('VRML no guarda unidades (por norma son metros) y este archivo mide {n} unidades: ¿están en milímetros? Las medidas se dan en las unidades del archivo.', {'n': (ext >= 100 ? ext.toStringAsFixed(0) : ext.toStringAsPrecision(3))})

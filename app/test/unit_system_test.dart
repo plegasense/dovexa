@@ -51,7 +51,7 @@ void main() {
       expect(Units.mass(1500), '1,50 kg');
       expect(Units.mm(12.5), '12,5 mm');
       expect(Units.fine(0.2), '0,20 mm');
-      expect(Units.feedMin(1200), '1200 mm/min');
+      expect(Units.feedMin(1200), '1\u202f200 mm/min');
       expect(Units.feedSec(60), '60 mm/s');
       expect(Units.farPlain(12345), '12,35 m');
       expect(Units.farPlain(850), '850 mm');

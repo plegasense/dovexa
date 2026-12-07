@@ -15,6 +15,12 @@ void parseX3dXml(String text, VrmlDoc doc) {
   XmlElement? scene;
   for (final c in root.childElements) {
     if (c.name.local == 'Scene') scene = c;
+    if (c.name.local != 'head') continue;
+    for (final u in c.childElements) {
+      if (u.name.local != 'unit' || u.getAttribute('category') != 'length') continue;
+      final f = double.tryParse(u.getAttribute('conversionFactor') ?? '');
+      if (f != null && f > 0 && f.isFinite) doc.unitMetres = f;
+    }
   }
   if (scene == null) throw FormatException(tr('El X3D no tiene escena (falta el elemento Scene)'));
   for (final c in scene.childElements) {

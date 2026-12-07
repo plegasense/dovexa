@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="288mm" height="144mm" viewBox="0 0 288 144">
+<g id="cut" fill="none" stroke="#ff0000" stroke-width="0.2">
+<rect x="10" y="10" width="124" height="124" rx="6"/>
+<circle cx="28" cy="28" r="6"/>
+<circle cx="116" cy="28" r="6"/>
+<circle cx="116" cy="116" r="6"/>
+<circle cx="28" cy="116" r="6"/>
+<circle cx="72" cy="72" r="30"/>
+<rect x="154" y="10" width="124" height="124" rx="6"/>
+<circle cx="172" cy="28" r="6"/>
+<circle cx="260" cy="28" r="6"/>
+<circle cx="260" cy="116" r="6"/>
+<circle cx="172" cy="116" r="6"/>
+</g>
+<g id="engrave" fill="none" stroke="#0000ff" stroke-width="0.2">
+<path d="M216 40 l17.2 9.9 -17.2 9.9 -17.2 -9.9 Z"/>
+<path d="M216 62 l17.2 9.9 -17.2 9.9 -17.2 -9.9 Z"/>
+<path d="M216 84 l17.2 9.9 -17.2 9.9 -17.2 -9.9 Z"/>
+</g>
+</svg>
