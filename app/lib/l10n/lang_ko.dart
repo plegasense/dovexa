@@ -1259,4 +1259,8 @@ const Map<String, String> kLang_ko = {
   'Impresión por capas': '적층 출력',
   'Mecanizado CNC': 'CNC 가공',
   'Nube de puntos en color': '컬러 점군',
+  '¿Te está gustando Dovexa?': 'Dovexa가 마음에 드시나요?',
+  'Si te ha resultado útil, una valoración en Google Play ayuda a que más gente la encuentre. Se abrirá la ficha de Dovexa en Play.': '도움이 되었다면 Google Play 평점이 더 많은 사람이 앱을 찾는 데 도움이 됩니다. Play의 Dovexa 페이지가 열립니다.',
+  'Valorar': '평가하기',
+  'Ahora no': '나중에',
 };

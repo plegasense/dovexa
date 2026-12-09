@@ -123,4 +123,8 @@ const Map<String, String> kEn_ui_main = {
   'Software libre sin ninguna garantía. Puedes redistribuirlo y modificarlo según la GPL-3.0; su texto está en la entrada «Dovexa» de esta lista.': 'Free software with absolutely no warranty. You may redistribute and modify it under the GPL-3.0; its text is in the “Dovexa” entry of this list.',
   'DWG es el formato de archivo nativo del software AutoCAD, de Autodesk.': 'DWG is the native file format for AutoCAD software from Autodesk.',
   'Autodesk, AutoCAD y DWG son marcas de Autodesk, Inc. Dovexa no está afiliada a Autodesk ni a los demás titulares de las marcas que menciona, ni cuenta con su patrocinio.': 'Autodesk, AutoCAD and DWG are trademarks of Autodesk, Inc. Dovexa is not affiliated with, or sponsored by, Autodesk or the owners of the other trademarks it mentions.',
+  '¿Te está gustando Dovexa?': 'Are you enjoying Dovexa?',
+  'Si te ha resultado útil, una valoración en Google Play ayuda a que más gente la encuentre. Se abrirá la ficha de Dovexa en Play.': 'If it has been useful, a rating on Google Play helps more people find it. This opens the Dovexa page on Play.',
+  'Valorar': 'Rate',
+  'Ahora no': 'Not now',
 };

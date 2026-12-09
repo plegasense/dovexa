@@ -1259,4 +1259,8 @@ const Map<String, String> kLang_tr = {
   'Impresión por capas': 'Katman katman baskı',
   'Mecanizado CNC': 'CNC işleme',
   'Nube de puntos en color': 'Renkli nokta bulutu',
+  '¿Te está gustando Dovexa?': 'Dovexa’yı beğeniyor musunuz?',
+  'Si te ha resultado útil, una valoración en Google Play ayuda a que más gente la encuentre. Se abrirá la ficha de Dovexa en Play.': 'Uygulama faydalı olduysa, Google Play’de bir değerlendirme daha fazla kişinin uygulamayı bulmasına yardımcı olur. Play’deki Dovexa sayfası açılacak.',
+  'Valorar': 'Değerlendir',
+  'Ahora no': 'Şimdi değil',
 };

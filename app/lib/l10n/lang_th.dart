@@ -1259,4 +1259,8 @@ const Map<String, String> kLang_th = {
   'Impresión por capas': 'งานพิมพ์ทีละชั้น',
   'Mecanizado CNC': 'งานกัด CNC',
   'Nube de puntos en color': 'พอยต์คลาวด์สี',
+  '¿Te está gustando Dovexa?': 'ชอบ Dovexa ไหม?',
+  'Si te ha resultado útil, una valoración en Google Play ayuda a que más gente la encuentre. Se abrirá la ficha de Dovexa en Play.': 'หากแอปมีประโยชน์ การให้คะแนนบน Google Play จะช่วยให้คนอื่นพบแอปได้มากขึ้น ระบบจะเปิดหน้า Dovexa ใน Play',
+  'Valorar': 'ให้คะแนน',
+  'Ahora no': 'ไว้ทีหลัง',
 };

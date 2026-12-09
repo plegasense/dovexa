@@ -1259,4 +1259,8 @@ const Map<String, String> kLang_hi = {
   'Impresión por capas': 'परत-दर-परत प्रिंट',
   'Mecanizado CNC': 'CNC मशीनिंग',
   'Nube de puntos en color': 'रंगीन पॉइंट क्लाउड',
+  '¿Te está gustando Dovexa?': 'क्या आपको Dovexa पसंद आ रहा है?',
+  'Si te ha resultado útil, una valoración en Google Play ayuda a que más gente la encuentre. Se abrirá la ficha de Dovexa en Play.': 'अगर ऐप उपयोगी रहा, तो Google Play पर रेटिंग से ज़्यादा लोग इसे खोज पाएँगे। Play में Dovexa का पेज खुलेगा।',
+  'Valorar': 'रेटिंग दें',
+  'Ahora no': 'अभी नहीं',
 };

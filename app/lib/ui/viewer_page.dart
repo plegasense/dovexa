@@ -1126,7 +1126,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
         Units.markSeen('own_file');
         RecentsStore.add(path);
         _rememberOpen(path);
-        ReviewPrompt.opened(() => mounted && _doc == doc && _error == null);
+        ReviewPrompt.opened(context, () => mounted && _doc == doc && _error == null);
       }
       if (_kAutoSelect.isNotEmpty && doc is ModelDocument)
         _autoSelect(doc.scene);

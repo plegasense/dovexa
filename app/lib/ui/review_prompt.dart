@@ -1,11 +1,14 @@
-import 'package:flutter/foundation.dart';
-import 'package:in_app_review/in_app_review.dart';
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../l10n/l10n.dart';
 import '../model/unit_system.dart';
 
 /// Pide la reseña de Google Play muy de vez en cuando: tras varios archivos propios abiertos
 /// sin problema, al menos una semana después del primer uso y nunca más de una vez cada
-/// cuatro meses. Es el panel de Play: la app no envía nada ni necesita permiso de Internet.
+/// cuatro meses. Pregunta antes con un diálogo y, si el usuario acepta, abre la ficha de Dovexa
+/// en Google Play con un Intent: la app no envía nada ni necesita permiso de Internet, y no
+/// incluye ninguna biblioteca propietaria de Google (incompatible con la GPL-3.0).
 class ReviewPrompt {
   static const _minOpens = 5;
   static const _minUse = Duration(days: 7);
@@ -14,7 +17,7 @@ class ReviewPrompt {
 
   /// Se llama al abrir bien un archivo propio. [stillFine] dice si, pasado un rato, el
   /// archivo sigue en pantalla y sin error: solo entonces se pide.
-  static void opened(bool Function() stillFine) {
+  static void opened(BuildContext context, bool Function() stillFine) {
     final now = DateTime.now().millisecondsSinceEpoch;
     final r = Map<String, dynamic>.from(Units.review);
     final opens = ((r['opens'] as num?) ?? 0).toInt() + 1;
@@ -28,11 +31,27 @@ class ReviewPrompt {
     Future.delayed(const Duration(seconds: 20), () async {
       try {
         if (!stillFine()) return;
-        final rv = InAppReview.instance;
-        if (!await rv.isAvailable()) return;
-        // Se anota antes de pedir: Google decide si lo muestra y no avisa.
+        // Se anota antes de preguntar, también si dice «Ahora no».
         await Units.setReview({...Units.review, 'last': DateTime.now().millisecondsSinceEpoch});
-        await rv.requestReview();
+        if (!context.mounted) return;
+        final yes = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: Text(tr('¿Te está gustando Dovexa?')),
+            content: Text(tr(
+                'Si te ha resultado útil, una valoración en Google Play ayuda a que más gente la encuentre. Se abrirá la ficha de Dovexa en Play.')),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Ahora no'))),
+              FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Valorar'))),
+            ],
+          ),
+        );
+        if (yes != true) return;
+        if (!await launchUrl(Uri.parse('market://details?id=app.datum.datum'),
+            mode: LaunchMode.externalApplication)) {
+          await launchUrl(Uri.parse('https://play.google.com/store/apps/details?id=app.datum.datum'),
+              mode: LaunchMode.externalApplication);
+        }
       } catch (e) {
         debugPrint('reseña: $e');
       } finally {

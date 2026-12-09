@@ -1259,4 +1259,8 @@ const Map<String, String> kLang_uk = {
   'Impresión por capas': 'Пошаровий друк',
   'Mecanizado CNC': 'Обробка на ЧПК',
   'Nube de puntos en color': 'Кольорова хмара точок',
+  '¿Te está gustando Dovexa?': 'Вам подобається Dovexa?',
+  'Si te ha resultado útil, una valoración en Google Play ayuda a que más gente la encuentre. Se abrirá la ficha de Dovexa en Play.': 'Якщо застосунок був корисним, оцінка в Google Play допоможе більшій кількості людей його знайти. Відкриється сторінка Dovexa в Play.',
+  'Valorar': 'Оцінити',
+  'Ahora no': 'Не зараз',
 };

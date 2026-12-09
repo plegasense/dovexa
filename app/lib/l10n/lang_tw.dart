@@ -1259,4 +1259,8 @@ const Map<String, String> kLang_tw = {
   'Impresión por capas': '逐層列印',
   'Mecanizado CNC': 'CNC 加工',
   'Nube de puntos en color': '彩色點雲',
+  '¿Te está gustando Dovexa?': '喜歡 Dovexa 嗎？',
+  'Si te ha resultado útil, una valoración en Google Play ayuda a que más gente la encuentre. Se abrirá la ficha de Dovexa en Play.': '如果它對你有幫助，請在 Google Play 上評分，讓更多人發現它。將開啟 Play 中的 Dovexa 頁面。',
+  'Valorar': '評分',
+  'Ahora no': '暫不',
 };

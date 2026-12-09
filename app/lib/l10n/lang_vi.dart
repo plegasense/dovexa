@@ -1259,4 +1259,8 @@ const Map<String, String> kLang_vi = {
   'Impresión por capas': 'In theo lớp',
   'Mecanizado CNC': 'Gia công CNC',
   'Nube de puntos en color': 'Đám mây điểm màu',
+  '¿Te está gustando Dovexa?': 'Bạn có thích Dovexa không?',
+  'Si te ha resultado útil, una valoración en Google Play ayuda a que más gente la encuentre. Se abrirá la ficha de Dovexa en Play.': 'Nếu ứng dụng hữu ích, một đánh giá trên Google Play sẽ giúp nhiều người tìm thấy nó hơn. Trang Dovexa trên Play sẽ được mở.',
+  'Valorar': 'Đánh giá',
+  'Ahora no': 'Để sau',
 };

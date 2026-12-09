@@ -1259,4 +1259,8 @@ const Map<String, String> kLang_pt = {
   'Impresión por capas': 'Impressão por camadas',
   'Mecanizado CNC': 'Usinagem CNC',
   'Nube de puntos en color': 'Nuvem de pontos colorida',
+  '¿Te está gustando Dovexa?': 'Está a gostar do Dovexa?',
+  'Si te ha resultado útil, una valoración en Google Play ayuda a que más gente la encuentre. Se abrirá la ficha de Dovexa en Play.': 'Se a app foi útil, uma avaliação no Google Play ajuda mais pessoas a encontrá-la. Abre a página do Dovexa no Play.',
+  'Valorar': 'Avaliar',
+  'Ahora no': 'Agora não',
 };
