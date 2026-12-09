@@ -146,36 +146,82 @@ def free_slide(out, tagline="Visor CAD y 3D", items=None, foot=("Los archivos de
     im.convert("RGB").save(out, optimize=True); print(out)
 
 
-def tablet_slide(out, shot, tag, title, sub):
-    TW, TH = 2560, 1600
+TW, TH = 2560, 1600
+
+
+def tablet_bg():
     im = Image.new("RGB", (TW, TH), INK)
     px = im.load()
+    top, bot = (13, 27, 30), (18, 78, 88)
     for y in range(TH):
-        t = (y / TH) ** 1.5
-        c = tuple(int((13, 27, 30)[i] + ((18, 78, 88)[i] - (13, 27, 30)[i]) * t) for i in range(3))
-        for x in range(0, TW): px[x, y] = c
-    im = im.convert("RGBA")
+        t = (y / TH) ** 1.6
+        c = tuple(int(top[i] + (bot[i] - top[i]) * t) for i in range(3))
+        for x in range(TW): px[x, y] = c
+    return im.convert("RGBA")
+
+
+def tablet_slide(out, shot, tag, title, sub):
+    """Como slide(), pero apaisada (2560x1600): mismo fondo, etiqueta, titular, subtítulo y marco."""
+    im = tablet_bg()
     d = ImageDraw.Draw(im)
-    f_tag, f_t, f_s = font(40), font(92), font(46)
+    x0 = 120
+    f_tag, f_t, f_s = font(40), font(88), font(46)
     tw = d.textlength(tag, font=f_tag)
     ov = Image.new("RGBA", (TW, TH), (0, 0, 0, 0))
-    ImageDraw.Draw(ov).rounded_rectangle((120, 70, 120 + tw + 56, 70 + 74), 37, fill=(94, 234, 212, 40), outline=MINT, width=2)
+    ImageDraw.Draw(ov).rounded_rectangle((x0, 60, x0 + tw + 56, 60 + 74), 37, fill=(94, 234, 212, 40), outline=MINT, width=2)
     im.alpha_composite(ov)
     d = ImageDraw.Draw(im)
-    d.text((148, 70 + 37), tag, font=f_tag, fill=MINT, anchor="lm")
-    d.text((120, 176), title, font=f_t, fill="white")
-    d.text((120, 290), sub, font=f_s, fill=(168, 196, 202))
+    d.text((x0 + 28, 60 + 37), tag, font=f_tag, fill=MINT, anchor="lm")
+    y = 150
+    for ln in wrap(d, title.replace("\n", " "), f_t, TW - 2 * x0):
+        d.text((x0, y), ln, font=f_t, fill=(255, 255, 255)); y += 100
+    y += 12 if _CT or FONT_SPEC[0] == CJK else 4
+    for ln in wrap(d, sub.replace("\n", " "), f_s, TW - 2 * x0):
+        d.text((x0, y), ln, font=f_s, fill=(168, 196, 202)); y += 58
     s = Image.open(shot).convert("RGB").crop((0, 72, 2560, 1560))
-    cw = 2060; ch = int(s.height * cw / s.width)
+    py = y + 30
+    ch = TH - py - 40 - 28
+    cw = int(s.width * ch / s.height)
     s = s.resize((cw, ch), Image.LANCZOS)
     pad = 14
     frame = Image.new("RGBA", (cw + 2 * pad, ch + 2 * pad), (0, 0, 0, 0))
     ImageDraw.Draw(frame).rounded_rectangle((0, 0, frame.width - 1, frame.height - 1), 54, fill=(6, 11, 12, 255), outline=(52, 74, 79, 255), width=3)
     m = Image.new("L", s.size, 0); ImageDraw.Draw(m).rounded_rectangle((0, 0, s.width - 1, s.height - 1), 42, fill=255)
     frame.paste(s, (pad, pad), m)
-    fx, fy = (TW - frame.width) // 2, 400
+    fx = (TW - frame.width) // 2
     glow = Image.new("RGBA", (TW, TH), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).rounded_rectangle((fx, fy, fx + frame.width, fy + frame.height), 60, fill=(94, 234, 212, 50))
-    im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(50)))
-    im.alpha_composite(frame, (fx, fy))
+    ImageDraw.Draw(glow).rounded_rectangle((fx - 10, py - 10, fx + frame.width + 10, py + frame.height), 100, fill=(94, 234, 212, 55))
+    im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(40)))
+    im.alpha_composite(frame, (fx, py))
+    im.convert("RGB").save(out, optimize=True); print(out)
+
+
+def tablet_free_slide(out, tagline, items, foot):
+    """La imagen «gratis» apaisada: icono y formatos a la izquierda, las cuatro tarjetas a la derecha."""
+    im = tablet_bg()
+    d = ImageDraw.Draw(im)
+    icon = Image.open("../app/assets/icon/icon_square.png").convert("RGB").resize((220, 220), Image.LANCZOS)
+    m = Image.new("L", (220, 220), 0); ImageDraw.Draw(m).rounded_rectangle((0, 0, 219, 219), 54, fill=255)
+    im.paste(icon, (120, 120), m)
+    d.text((380, 232), "Dovexa", font=ImageFont.truetype(FONT, 120), fill="white", anchor="ls")
+    d.text((384, 296), tagline, font=font(46), fill=(168, 196, 202), anchor="ls")
+    for k, ln in enumerate(["STEP · IGES · DXF · DWG · SVG · HPGL", "STL · 3MF · OBJ · PLY · glTF · VRML", "G-code · bgcode · LAS · LAZ · E57 · PCD"]):
+        d.text((120, 560 + 64 * k), ln, font=ImageFont.truetype(FONT, 40), fill=MINT, anchor="lm")
+    sz = 46
+    while max(d.textlength(t, font=font(sz)) for t in foot) > 1000: sz -= 1
+    for k, t in enumerate(foot):
+        d.text((120, 1000 + 64 * k), t, font=font(sz), fill="white")
+    cx, cy, cw_, chh = 1240, 120, 1200, 330
+    for n, (t, sub) in enumerate(items):
+        y = cy + n * (chh + 40) + (0 if n < 4 else 0)
+        ov = Image.new("RGBA", (TW, TH), (0, 0, 0, 0))
+        ImageDraw.Draw(ov).rounded_rectangle((cx, y, cx + cw_, y + chh), 40, fill=(255, 255, 255, 14), outline=(94, 234, 212, 70), width=2)
+        im.alpha_composite(ov)
+        d = ImageDraw.Draw(im)
+        d.ellipse((cx + 50, y + 100, cx + 130, y + 180), fill=MINT)
+        d.line((cx + 69, y + 142, cx + 86, y + 160, cx + 112, y + 122), fill=INK, width=10, joint="curve")
+        d.text((cx + 175, y + 130), t, font=font(60), fill="white", anchor="ls")
+        f = font(38)
+        for i2, ln in enumerate(wrap(d, sub, f, cw_ - 175 - 50)[:2]):
+            d.text((cx + 175, y + 190 + i2 * 46), ln, font=f, fill=(168, 196, 202), anchor="ls")
     im.convert("RGB").save(out, optimize=True); print(out)

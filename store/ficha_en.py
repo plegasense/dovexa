@@ -1,18 +1,16 @@
 # Single source of the English Play listing. Run to validate lengths.
 TITLE = "Dovexa: CAD, STEP & 3D Viewer"
-SHORT = "CAD & 3D viewer: STEP, DXF, STL & G-code, works fully offline"
-LONG = """Dovexa opens the engineering and manufacturing files that land on your phone and helps you understand them, not just look at them. It is completely free: no ads, no account, no subscriptions and no purchases. It works offline and has no Internet permission: the app sends nothing on its own, and your files only leave your phone if you share them.
+SHORT = "CAD & 3D viewer: STEP, DWG, DXF, STL, G-code & point clouds, works offline"
+LONG = """STEP, DWG, DXF, STL and G-code viewer for Android: open the CAD, CNC milling and 3D printing files that land on your phone and understand them, not just look at them. Free, no ads, no account and no purchases. Works offline and has no Internet permission: your files only leave your phone if you share them.
 
-Metric and imperial units: see sizes in mm or inches.
-
-OPEN WHAT YOU GET SENT
-• CAD: STEP, IGES and STPZ, with full assemblies, colours and part names.
-• 2D drawings: DWG, DXF, SVG and HPGL plotter files.
-• 3D printing: STL, 3MF, OBJ, PLY, glTF/GLB and G-code, including Prusa's binary bgcode.
-• Milling and CNC: G-code with tools, canned cycles and stock simulation.
-• 3D scans: LAS, LAZ, COPC, E57, PCD, PTS and XYZ point clouds.
-• VRML and X3D scenes, with animations.
-• ZIP packages with a model and its textures, and Open CASCADE BREP parts.
+ALL-IN-ONE CAD & 3D VIEWER
+• STEP, IGES and STPZ viewer: full assemblies with colours and part names.
+• DWG and DXF viewer: 2D drawings with layers, layouts and measurements. Also SVG and HPGL plotter files.
+• G-code viewer: 3D printing (layers, time and filament) and CNC milling (tools, canned cycles and stock simulation), including Prusa's bgcode.
+• STL, 3MF, OBJ, PLY and glTF/GLB viewer: mesh checks for printing, wall thickness and overhangs.
+• Point clouds: LAS, LAZ, COPC, E57, PCD, PTS and XYZ.
+• VRML and X3D scenes, ZIP packages and Open CASCADE BREP parts.
+• Sizes in mm or inches.
 
 SUPPORTED EXTENSIONS
 .step .stp .stpz .iges .igs .brep · .dwg .dxf .svg .plt .hpgl .hgl .hpg · .stl .3mf .obj .ply .gltf .glb .wrl .wrz .x3d .x3dv · .gcode .gco .gc .nc .ngc .tap .cnc .bgcode · .las .laz .e57 .pcd .pts .xyz · .zip
@@ -43,6 +41,7 @@ WHAT IT IS NOT
 Dovexa is a viewer: it does not edit or model. In DWG drawings, images and underlays, 3D objects and some less common items are not drawn, and AutoCAD fonts are replaced with similar ones. It does not open the own project formats of other CAD programs; export from them to STEP, DXF or STL. Very large assemblies can take a few seconds to open the first time.
 
 Screenshots use public sample files.
+
 Credits: Autzen (Hobu/PDAL, CC BY 4.0, github.com/PDAL/data) · 3DBenchy (CreativeTools, CC0) · CC BY 4.0: creativecommons.org/licenses/by/4.0/.
 
 Free software (GPL-3.0). Source code: https://github.com/plegasense/dovexa

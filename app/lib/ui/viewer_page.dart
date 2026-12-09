@@ -54,6 +54,7 @@ import 'samples.dart';
 import 'scene_panel.dart';
 import '../model/shapes.dart';
 import 'theme.dart';
+import 'review_prompt.dart';
 import 'tutorial.dart';
 import '../l10n/l10n.dart';
 import '../model/unit_system.dart';
@@ -1125,6 +1126,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
         Units.markSeen('own_file');
         RecentsStore.add(path);
         _rememberOpen(path);
+        ReviewPrompt.opened(() => mounted && _doc == doc && _error == null);
       }
       if (_kAutoSelect.isNotEmpty && doc is ModelDocument)
         _autoSelect(doc.scene);

@@ -1,18 +1,16 @@
 # Fuente única de la ficha de Play (español). Ejecutar para validar longitudes y generar ficha/es.txt.
 TITULO = "Dovexa: visor CAD, STEP y 3D"
-CORTA = "Visor CAD y 3D: STEP, DXF, STL y G-code, funciona sin conexión"
-LARGA = """Dovexa abre los archivos de ingeniería y fabricación que te llegan al móvil y te ayuda a entenderlos, no solo a mirarlos. Es totalmente gratis: sin anuncios, sin cuenta, sin suscripciones y sin compras. Funciona sin conexión y no tiene permiso de Internet: la app no envía nada por sí sola y tus archivos solo salen del teléfono si tú los compartes.
+CORTA = "Visor CAD y 3D: STEP, DWG, DXF, STL, G-code y nubes de puntos, sin conexión"
+LARGA = """Visor STEP, DWG, DXF, STL y G-code para Android: abre los archivos de CAD, fresado CNC e impresión 3D que te llegan al móvil y entiéndelos, no solo los mires. Gratis, sin anuncios, sin cuenta y sin compras. Funciona sin conexión y no tiene permiso de Internet: tus archivos solo salen del teléfono si tú los compartes.
 
-Unidades métricas e imperiales: medidas en mm o en pulgadas.
-
-ABRE LO QUE TE ENVÍEN
-• CAD: STEP, IGES y STPZ, con ensamblajes completos, colores y nombres de pieza.
-• Dibujos 2D: DWG, DXF, SVG y plotter HPGL.
-• Impresión 3D: STL, 3MF, OBJ, PLY, glTF/GLB y G-code, incluido el binario de Prusa (bgcode).
-• Fresado y CNC: G-code con herramientas, ciclos y simulación del material.
-• Escaneos 3D: nubes de puntos LAS, LAZ, COPC, E57, PCD, PTS y XYZ.
-• Escenas VRML y X3D, con animaciones.
-• Paquetes ZIP con un modelo y sus texturas, y piezas BREP de Open CASCADE.
+VISOR CAD Y 3D TODO EN UNO
+• Visor STEP, IGES y STPZ: ensamblajes completos con colores y nombres de pieza.
+• Visor DWG y DXF: planos 2D con capas, presentaciones y medidas. También SVG y plotter HPGL.
+• Visor G-code: impresión 3D (capas, tiempo y filamento) y fresado CNC (herramientas, ciclos y simulación del material), incluido el bgcode de Prusa.
+• Visor STL, 3MF, OBJ, PLY y glTF/GLB: revisión de malla para imprimir, espesor de pared y voladizos.
+• Nubes de puntos LAS, LAZ, COPC, E57, PCD, PTS y XYZ.
+• Escenas VRML y X3D, paquetes ZIP y piezas BREP de Open CASCADE.
+• Medidas en mm o en pulgadas.
 
 EXTENSIONES ADMITIDAS
 .step .stp .stpz .iges .igs .brep · .dwg .dxf .svg .plt .hpgl .hgl .hpg · .stl .3mf .obj .ply .gltf .glb .wrl .wrz .x3d .x3dv · .gcode .gco .gc .nc .ngc .tap .cnc .bgcode · .las .laz .e57 .pcd .pts .xyz · .zip
@@ -43,6 +41,7 @@ QUÉ NO ES
 Dovexa es un visor: no edita ni modela. En los planos DWG no se dibujan imágenes ni calcos, objetos 3D ni algunos elementos poco comunes, y las letras de AutoCAD se sustituyen por otras parecidas. No abre los formatos de proyecto propios de otros programas CAD; exporta desde ellos a STEP, DXF o STL. Los ensamblajes muy grandes pueden tardar unos segundos en abrirse la primera vez.
 
 Las capturas usan archivos públicos de muestra.
+
 Créditos: Autzen (Hobu/PDAL, CC BY 4.0, github.com/PDAL/data) · 3DBenchy (CreativeTools, CC0) · CC BY 4.0: creativecommons.org/licenses/by/4.0/.
 
 Software libre (GPL-3.0). Código fuente: https://github.com/plegasense/dovexa

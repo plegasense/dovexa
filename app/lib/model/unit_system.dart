@@ -359,6 +359,8 @@ class Units {
       if (lg is String) L.apply(lg);
       final print3d = m['print'];
       if (print3d is Map<String, dynamic>) printPrefs = print3d;
+      final rv = m['review'];
+      if (rv is Map<String, dynamic>) review = rv;
       final done = m['seen'];
       if (done is List) seen.addAll(done.whereType<String>());
       final name = m['units'];
@@ -399,6 +401,21 @@ class Units {
       await _serial(() async {
         final m = await _readPrefs();
         m['seen'] = seen.toList();
+        final f = await _prefsFile();
+        await f.writeAsString(jsonEncode(m));
+      });
+    } catch (_) {}
+  }
+
+  /// Cuándo pedir la reseña: archivos propios abiertos, primer uso y última petición.
+  static Map<String, dynamic> review = {};
+
+  static Future<void> setReview(Map<String, dynamic> v) async {
+    review = v;
+    try {
+      await _serial(() async {
+        final m = await _readPrefs();
+        m['review'] = v;
         final f = await _prefsFile();
         await f.writeAsString(jsonEncode(m));
       });

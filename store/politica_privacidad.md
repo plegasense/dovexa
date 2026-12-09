@@ -1,6 +1,6 @@
 # Política de privacidad de Dovexa
 
-Última actualización: 7 de diciembre de 2026
+Última actualización: 9 de diciembre de 2026
 
 ## 1. Quién es el responsable
 Plegasense, desarrolladora de Dovexa.
@@ -13,10 +13,13 @@ Los archivos que abres (modelos 3D, dibujos, G-code, nubes de puntos…) se leen
 
 Si pulsas compartir, la app entrega el archivo que tienes abierto (con los que le hayas añadido, como texturas), o la imagen o el archivo que has creado a partir de él, a la aplicación que tú elijas (correo, mensajería, nube…). Ese envío lo inicias tú, no pasa por Plegasense y lo que ocurra después depende de la política de esa aplicación.
 
+Muy de vez en cuando, tras usar la app varios días, Dovexa puede pedirte que la valores. Lo hace con el panel de valoración de Google Play: lo muestra y lo gestiona Google Play, no Dovexa. La app no envía datos ni recibe tu valoración, y no se conecta a Internet para ello; lo que ocurra con ese panel depende de la política de privacidad de Google Play.
+
 ## 3. Qué guarda la app en tu dispositivo
 - La lista de archivos abiertos recientemente: nombre, ubicación y **una copia local de los últimos archivos abiertos** (hasta 12 archivos de 50 MB como máximo, con sus texturas o archivos asociados), para que puedas volver a abrirlos aunque el original ya no esté. Esa copia queda en el almacenamiento privado de la app y no sale del dispositivo.
 - Tus preferencias: idioma, sistema de unidades y la impresora, el material y el relleno de impresión 3D que elijas.
 - Qué bienvenida y qué pistas has visto ya, para no repetirlas.
+- Un contador local (archivos abiertos, fecha del primer uso y de la última petición de valoración) para no pedirte la valoración más de lo debido. Solo se guarda en tu dispositivo.
 - Si abres un archivo de ejemplo, una copia del ejemplo (viene dentro de la app; no se descarga).
 - La ubicación del archivo que tienes abierto, que la app entrega a Android para volver a abrirlo si el sistema la cierra.
 - Una caché local de conversión de archivos CAD grandes, para abrirlos más rápido la próxima vez.
@@ -41,7 +44,7 @@ Si Dovexa cambiase de modo que se tratasen datos (por ejemplo, si se añadiera u
 
 # Dovexa Privacy Policy (English)
 
-Last updated: December 7, 2026
+Last updated: December 9, 2026
 
 ## 1. Who is responsible
 Plegasense, developer of Dovexa.
@@ -54,10 +57,13 @@ The files you open (3D models, drawings, G-code, point clouds…) are read and p
 
 If you tap share, the app hands the file you have open (with any files you added to it, such as textures), or the image or file you created from it, to the app you choose (email, messaging, cloud storage…). You start that transfer, it does not go through Plegasense, and what happens next is governed by that app's policy.
 
+Very occasionally, after you have used the app for several days, Dovexa may ask you to rate it. It does so through the Google Play rating panel: Google Play displays and manages it, not Dovexa. The app does not send data or receive your rating, and does not connect to the Internet for this; what happens with that panel is governed by Google Play's privacy policy.
+
 ## 3. What the app stores on your device
 - The list of recently opened files: name, location and **a local copy of the most recently opened files** (up to 12 files of 50 MB each, with their textures or companion files), so you can reopen them even if the original is gone. The copy stays in the app's private storage and never leaves your device.
 - Your preferences: language, unit system and the 3D-printing printer, material and infill you choose.
 - Which welcome screen and tips you have already seen, so they are not shown again.
+- A local counter (files opened, date of first use and of the last rating request) so you are not asked to rate more often than intended. It stays only on your device.
 - If you open a sample file, a copy of that sample (it ships inside the app; nothing is downloaded).
 - The location of the file you have open, which the app hands to Android so it can reopen it if the system closes the app.
 - A local conversion cache for large CAD files, to open them faster next time.

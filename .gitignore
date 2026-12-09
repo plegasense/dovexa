@@ -60,3 +60,8 @@ key.properties
 
 # Notas internas (nunca a git)
 /privado/
+
+# Material de ficha/vídeo (no va al repo)
+store/shots_tablet/
+store/shots_tablet_old/
+store/video/
