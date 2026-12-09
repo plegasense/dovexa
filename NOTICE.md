@@ -16,7 +16,6 @@ Dovexa se publica bajo la **GNU General Public License v3.0** (ver `LICENSE`).
 | Codificador aritmético de LASzip (Amir Said, William A. Pearlman, 2019) | Parte de LASzip, con su propio aviso BSD de 3 cláusulas en `third_party/laszip/src/arithmeticdecoder.cpp` | BSD-3-Clause |
 | AndroidX (Android Open Source Project), `listenablefuture` (Google Guava), JSpecify y ReLinker (KeepSafe) | Parte Android de la app (sin modificar) | Apache-2.0 |
 | Biblioteca estándar de Kotlin, kotlinx.coroutines, kotlinx.serialization y anotaciones de JetBrains | Parte Android de la app (sin modificar) | Apache-2.0 |
-| Biblioteca de reseñas de Google Play (`com.google.android.play:review`) y Google Play Services base, con el paquete `in_app_review` (Britannio Jarrett, MIT) | Panel de valoración de Google Play, que solo se muestra al instalar desde Play; no añade permisos ni envía nada desde la app | Condiciones del SDK de Google Play y MIT |
 | Paquetes de Dart y Flutter | Interfaz, XML, archivos | Ver la página de licencias dentro de la app |
 
 Reconocimientos que exige la licencia de las letras Hershey: *The Hershey Fonts were originally created by Dr. A. V. Hershey while working at the U. S. National Bureau of Standards. The format of the Font data in this distribution was originally created by James Hurt, Cognition, Inc., 900 Technology Park Drive, Billerica, MA 01821 (mit-eddie!ci-dandelion!hurt).*
