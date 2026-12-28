@@ -58,7 +58,8 @@ class LengthUnit {
   /// Tres medidas con la unidad una sola vez: "599,1 × 300,0 × 600,0 mm".
   String dims(List<double> mm) {
     final big = mm.map((v) => fromMm(v).abs()).reduce((a, b) => a > b ? a : b);
-    final d = big >= 10 ? 1 : (big >= 1 ? 2 : (big >= 0.1 ? 3 : 4));
+    final inch = identical(this, LengthUnit.inch) || identical(this, usInch);
+    final d = inch ? Units.inDigits(big) : (big >= 10 ? 1 : (big >= 1 ? 2 : (big >= 0.1 ? 3 : 4)));
     String n(double v) => _num(fromMm(v), d);
     return '${n(mm[0])} × ${n(mm[1])} × ${n(mm[2])} $symbol';
   }
@@ -91,7 +92,7 @@ class LengthUnit {
   int _digits2(double a) => _fineInch ? Units.inDigits2(a) : (a >= 1000 ? 0 : _digits(a));
 
   /// En imperial las pulgadas necesitan más decimales que los milímetros (0,0394 in).
-  bool get _fineInch => identical(this, inch) && Units.isImperial;
+  bool get _fineInch => identical(this, inch) || identical(this, usInch);
 
   int _digits(double a) => _fineInch ? Units.inDigits(a) : (a >= 1000 ? 1 : (a == 0 || a >= 0.1 ? 2 : (a >= 0.01 ? 3 : 4)));
 

@@ -21,6 +21,9 @@ class RecentFile {
 }
 
 class RecentsStore {
+  /// Rutas que otra vista (Multivista, Comparar) sigue usando: la limpieza de la caché no las borra.
+  static final pinned = <String>{};
+
   static Future<File> _file() async {
     final dir = await getApplicationSupportDirectory();
     return File('${dir.path}/recientes.json');
@@ -104,7 +107,7 @@ class RecentsStore {
         '${(await getApplicationSupportDirectory()).path}/recientes/',
         '${(await getTemporaryDirectory()).path}/',
       ];
-      final used = {path, for (final r in shown) r.path};
+      final used = {path, ...pinned, for (final r in shown) r.path};
       final stale = {
         for (final r in [...gone, ...all.skip(12)]) r.path,
         for (final r in [...gone, ...all]) r.src,

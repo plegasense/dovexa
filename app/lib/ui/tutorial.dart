@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../l10n/l10n.dart';
+import '../model/unit_system.dart';
+import '../model/units.dart';
 import 'theme.dart';
 
 /// Lo sube «Ver el tutorial» (Ajustes) para que la pantalla principal lo repita.
@@ -22,7 +24,7 @@ class Welcome extends StatefulWidget {
   State<Welcome> createState() => _WelcomeState();
 }
 
-enum _Rep { cloud, mesh, solid, draw, print }
+enum _Rep { cloud, mesh, solid, draw, print, compare }
 
 /// Representación, separación de bloques, giro, cabeceo (grados) y duración (s).
 const _scenes = <(_Rep, double, double, double, double)>[
@@ -31,6 +33,7 @@ const _scenes = <(_Rep, double, double, double, double)>[
   (_Rep.solid, 46, 35, 30, 4.4),
   (_Rep.draw, 30, 0, 0, 4),
   (_Rep.print, 0, 45, 30, 4.4),
+  (_Rep.compare, 0, 0, 0, 4.4),
   (_Rep.solid, 46, 45, 35.26, double.infinity),
 ];
 
@@ -40,6 +43,7 @@ const _scenes = <(_Rep, double, double, double, double)>[
       2 => (tr('…a la pieza CAD'), tr('Despieza, mide y secciona ensamblajes'), 'STEP IGES BREP STPZ'),
       3 => (tr('…al plano'), tr('Capas, cotas y PDF desde el móvil'), 'DWG DXF SVG HPGL PLT'),
       4 => (tr('…y a la máquina'), tr('Recorre la fabricación capa a capa'), 'G-code BGCODE NC NGC TAP'),
+      5 => (tr('…y a comparar'), tr('Pon dos archivos juntos y ve solo lo que cambia'), 'DXF DWG STL STEP G-code NC'),
       _ => ('Dovexa', tr('Ábrelo todo. Tus archivos no salen del dispositivo.'), ''),
     };
 
@@ -510,7 +514,7 @@ class _PiecePainter extends CustomPainter {
         }
       }
     }
-    if (s._i == 2) _dim(_proj(-_h, _h + 34, 0), _proj(_h, _h + 34, 0), '124 mm', _clamp((age - 2) / 0.8));
+    if (s._i == 2) _dim(_proj(-_h, _h + 34, 0), _proj(_h, _h + 34, 0), Units.isImperial ? '${LengthUnit.numText(124 / 25.4, 2)} ${Units.sym('in')}' : '124 mm', _clamp((age - 2) / 0.8));
   }
 
   /// Marco de la lámina y cajetín.
@@ -548,6 +552,35 @@ class _PiecePainter extends CustomPainter {
     final a = _clamp((age - 1) / 0.8);
     _dim(_proj(-_h, _h, -30), _proj(_h, _h, -30), '124', a);
     _dim(_proj(_h + 24, _h, 0), _proj(_h + 24, _h, top), '${top.round()}', a);
+  }
+
+  /// A (magenta) y B (cian) superpuestos: lo común, atenuado; la diferencia, a color.
+  void _compare(double age) {
+    _sheet(_clamp(age / 0.8));
+    const ca = Color(0xFFFF4FA3), cb = Color(0xFF3FD0FF);
+    final eb = _clamp((age - 0.6) / 0.8), ed = _clamp((age - 1.6) / 0.8);
+    // Los dos bloques de los extremos coinciden; el del medio en B es más estrecho.
+    for (var b = 0; b < 3; b++) {
+      final x = b == 1 ? _h * 0.78 : _h;
+      final z0 = _boxes[b].$1, z1 = _boxes[b].$2;
+      Path rect(double xx) => _poly([_proj(-xx, _h, z0), _proj(xx, _h, z0), _proj(xx, _h, z1), _proj(-xx, _h, z1)]);
+      final same = b != 1;
+      g.drawPath(rect(_h), _line(same ? DT.text.withValues(alpha: 0.4) : ca, 2.4));
+      if (!same) {
+        // Franjas que solo están en A, con el halo de la diferencia.
+        for (final sg in [-1.0, 1.0]) {
+          final q = _poly([_proj(sg * x, _h, z0), _proj(sg * _h, _h, z0), _proj(sg * _h, _h, z1), _proj(sg * x, _h, z1)]);
+          g.drawPath(q, _fill(ca.withValues(alpha: 0.35 * ed)));
+        }
+        g.drawPath(rect(x), _line(cb.withValues(alpha: eb), 2.4));
+        final c = _proj(0, _h, (z0 + z1) / 2);
+        g.drawCircle(c, (_h + 18) * k, _line(DT.mint.withValues(alpha: 0.7 * ed), 1.6));
+      }
+    }
+    final top = 100 + 2 * cam.gap;
+    _text('A', _proj(-_h - 22, _h, top - 6), ca, 18);
+    _text('B', _proj(_h + 22, _h, top - 6), cb, 18, alpha: eb);
+    _text(tr('solo en A'), _proj(0, _h, -34), ca, 13, alpha: ed);
   }
 
   void _print(double age) {
@@ -593,6 +626,7 @@ class _PiecePainter extends CustomPainter {
         _Rep.solid => _solid(age),
         _Rep.draw => _drawing(age),
         _Rep.print => _print(age),
+        _Rep.compare => _compare(age),
       };
 
   @override
@@ -675,12 +709,14 @@ List<Tip> tipsFor(TipFamily f) {
   final pan = gesture(tr('Arrastra para mover. Pellizca para acercar.'));
   final measure2 = tool(Icons.straighten_rounded, tr('Medir entre dos puntos'), tr('Toca dos puntos para medir la distancia.'));
   final section = tool(Icons.content_cut_rounded, tr('Sección'), tr('Corta la pieza para verla por dentro.'));
+  final compare = gesture(tr('Para ver o comparar varios archivos, deja pulsado uno en Recientes y toca los demás, o usa Abrir.'));
   return switch (f) {
     TipFamily.cad => [
         orbit,
         tool(Icons.straighten_rounded, tr('Medir'), tr('Toca caras o aristas para medirlas.')),
         section,
         tool(Icons.open_in_full_rounded, tr('Explosionar'), tr('Separa las piezas del ensamblaje.')),
+        compare,
       ],
     TipFamily.mesh => [
         orbit,
@@ -688,33 +724,39 @@ List<Tip> tipsFor(TipFamily f) {
         tool(Icons.print_outlined, tr('Impresión: peso, cama y voladizos'), tr('Mira si cabe en tu impresora y su peso estimado.')),
         measure2,
         section,
+        compare,
       ],
     TipFamily.plan => [
         pan,
         tool(Icons.layers_outlined, tr('Capas'), tr('Muestra u oculta capas.')),
         tool(Icons.straighten_rounded, tr('Medir'), tr('Toca el plano para medir.')),
         tool(Icons.search_rounded, tr('Buscar texto'), tr('Encuentra cualquier texto del plano.')),
+        compare,
       ],
     TipFamily.vector => [
         pan,
         tool(Icons.layers_outlined, tr('Capas'), tr('Muestra u oculta capas.')),
         tool(Icons.content_cut_rounded, tr('Datos de corte'), tr('Longitud de corte y medidas del dibujo.')),
         tool(Icons.straighten_rounded, tr('Medir'), tr('Toca el plano para medir.')),
+        compare,
       ],
     TipFamily.print => [
         orbit,
         gesture(tr('Mueve el control de capas para ver cómo se construye.')),
         tool(Icons.tune_rounded, tr('Información y filtros'), tr('Datos de la impresión y qué se muestra.')),
+        compare,
       ],
     TipFamily.cnc => [
         orbit,
         gesture(tr('Reproduce el mecanizado o toca un tramo para ver su línea.')),
         tool(Icons.tune_rounded, tr('Información y filtros'), tr('Herramientas y datos del programa.')),
+        compare,
       ],
     TipFamily.cloud => [
         orbit,
         tool(Icons.palette_outlined, tr('Vista: color, tamaño y filtros'), tr('Cambia el color, el tamaño del punto y los filtros.')),
         measure2,
+        compare,
       ],
   };
 }

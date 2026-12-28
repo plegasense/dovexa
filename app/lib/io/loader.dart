@@ -322,6 +322,8 @@ Future<Document> loadDocument(String path, {int? gcodePlate, int? sheet}) async 
       ..sheet = data.sheet
       ..hasModel = data.hasModel
       ..viewsUnclipped = data.viewsUnclipped
+      ..hiddenDropped = data.hiddenDropped
+      ..pointsSkipped = data.pointsSkipped
       ..paperUnit = data.paperUnit
       ..applyLayers();
   }

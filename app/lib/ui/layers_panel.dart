@@ -7,8 +7,9 @@ import '../l10n/l10n.dart';
 
 /// Panel de capas de un dibujo 2D: visibilidad por capa.
 class LayersPanel extends StatefulWidget {
-  const LayersPanel({super.key, required this.lines, required this.onChanged});
+  const LayersPanel({super.key, required this.lines, required this.onChanged, this.fills = const []});
   final LineSet lines;
+  final List<DrawingFill> fills;
   final VoidCallback onChanged;
 
   @override
@@ -16,6 +17,16 @@ class LayersPanel extends StatefulWidget {
 }
 
 class _LayersPanelState extends State<LayersPanel> {
+  /// Los rellenos siguen a su capa: visibles si algún grupo de ese nombre lo está.
+  void _sync() {
+    final gs = widget.lines.groups;
+    for (final f in widget.fills) {
+      final same = gs.where((g) => g.name == f.layer);
+      f.visible = same.isEmpty || same.any((g) => g.visible);
+    }
+    widget.onChanged();
+  }
+
   @override
   Widget build(BuildContext context) {
     final groups = widget.lines.groups;
@@ -51,12 +62,12 @@ class _LayersPanelState extends State<LayersPanel> {
                     size: 20,
                   ),
                   title: Text(g.name, overflow: TextOverflow.ellipsis),
-                  subtitle: g.vertexCount > 0 ? null : Text(
-                    tr('textos'),
-                  ),
+                  subtitle: g.vertexCount > 0
+                      ? null
+                      : Text(widget.fills.any((f) => f.layer == g.name) ? tr('Rellenos') : tr('textos')),
                   onTap: () {
                     setState(() => g.visible = !g.visible);
-                    widget.onChanged();
+                    _sync();
                   },
                 );
               },
@@ -74,7 +85,7 @@ class _LayersPanelState extends State<LayersPanel> {
                         g.visible = true;
                       }
                     });
-                    widget.onChanged();
+                    _sync();
                   },
                   icon: const Icon(Icons.visibility),
                   label: Text(tr('Todas')),
@@ -86,7 +97,7 @@ class _LayersPanelState extends State<LayersPanel> {
                         g.visible = false;
                       }
                     });
-                    widget.onChanged();
+                    _sync();
                   },
                   icon: const Icon(Icons.visibility_off),
                   label: Text(tr('Ninguna')),

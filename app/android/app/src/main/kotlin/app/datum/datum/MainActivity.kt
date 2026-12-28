@@ -34,6 +34,7 @@ class MainActivity : FlutterActivity() {
     private val copier = Executors.newSingleThreadExecutor()
     @Volatile private var latest = 0
     @Volatile private var delivered: File? = null
+    @Volatile private var deliveredAll: List<File> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         restored = savedInstanceState != null
@@ -71,6 +72,11 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 } catch (e: Exception) {
                     result.error("share", e.message, null)
+                }
+                "ramMb" -> {
+                    val mi = android.app.ActivityManager.MemoryInfo()
+                    (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(mi)
+                    result.success((mi.totalMem / 1048576).toInt())
                 }
                 "shareFiles" -> shareFiles((call.arguments as List<*>).map { File(it as String) }, result)
                 "save" -> save(call, result)
@@ -190,29 +196,41 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun handle(i: Intent?, initial: Boolean) {
-        val uri: Uri? = when (i?.action) {
-            Intent.ACTION_VIEW -> i.data
-            Intent.ACTION_SEND -> @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_STREAM)
-            else -> null
+        val all: List<Uri> = when (i?.action) {
+            Intent.ACTION_VIEW -> {
+                val clip = i.clipData
+                if (clip != null && clip.itemCount > 1) (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+                else listOfNotNull(i.data)
+            }
+            Intent.ACTION_SEND -> listOfNotNull(@Suppress("DEPRECATION") i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+            Intent.ACTION_SEND_MULTIPLE ->
+                @Suppress("DEPRECATION") (i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) ?: arrayListOf<Uri>())
+            else -> emptyList()
         }
-        if (uri == null) return
+        val total = all.size
+        val uris = all.take(MAX_FILES)
+        if (uris.isEmpty()) return
         i?.action = null
         pending = null // un archivo nuevo manda sobre el que se iba a reabrir
         val n = ++latest
         // Las copias van de una en una; si llega otro archivo, el anterior ya no se abre.
         copier.execute {
-            val file = copyToCache(uri)
+            val files = uris.mapIndexed { k, u -> copyToCache(u, clean = k == 0, k) }
             Handler(Looper.getMainLooper()).post {
                 if (n != latest) return@post
-                delivered = file
+                delivered = files[0]
+                deliveredAll = files
+                // Varias rutas van separadas por salto de línea.
+                // Si llegaron más de los que caben, la última línea es «#» y el total.
+                val paths = files.joinToString("\n") { it.path } + if (total > files.size) "\n#$total" else ""
                 // Si Dart ya preguntó mientras se copiaba (archivo grande), se le envía.
-                if (initial && !asked) pending = file.path else channel?.invokeMethod("open", file.path)
+                if (initial && !asked) pending = paths else channel?.invokeMethod("open", paths)
             }
         }
     }
 
     /// Devuelve siempre una ruta: si no se pudo copiar, no existe y la app avisa al abrirla.
-    private fun copyToCache(uri: Uri): File {
+    private fun copyToCache(uri: Uri, clean: Boolean = true, k: Int = 0): File {
         var name = uri.lastPathSegment?.substringAfterLast('/') ?: "archivo"
         runCatching {
             contentResolver.query(uri, null, null, null, null)?.use { c ->
@@ -220,7 +238,7 @@ class MainActivity : FlutterActivity() {
                 if (k >= 0 && c.moveToFirst()) c.getString(k)?.let { name = it }
             }
         }
-        name = name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        name = name.replace(Regex("[\\\\/:*?\"<>|\\n]"), "_")
         // Otra app no puede pedir con file:// un archivo privado de Dovexa: se trata como ilegible.
         if (uri.scheme == "file") {
             val own = File(applicationInfo.dataDir).canonicalPath + "/"
@@ -229,9 +247,9 @@ class MainActivity : FlutterActivity() {
         }
         val dir = File(cacheDir, "compartido")
         // El archivo abierto no se borra: puede estar leyéndose todavía.
-        val keep = delivered?.parentFile
-        dir.listFiles()?.filter { it != keep }?.forEach { it.deleteRecursively() }
-        val sub = File(dir, System.currentTimeMillis().toString())
+        val keep = (deliveredAll.map { it.parentFile } + delivered?.parentFile).filterNotNull().toSet()
+        if (clean) dir.listFiles()?.filter { it !in keep }?.forEach { it.deleteRecursively() }
+        val sub = File(dir, "${System.currentTimeMillis()}_$k")
         sub.mkdirs()
         val out = File(sub, name)
         try {
@@ -244,5 +262,6 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val SAVE = 4711
+        const val MAX_FILES = 3
     }
 }

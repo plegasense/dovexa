@@ -1,6 +1,6 @@
 # Política de privacidad de Dovexa
 
-Última actualización: 9 de diciembre de 2026
+Última actualización: 28 de diciembre de 2026
 
 ## 1. Quién es el responsable
 Plegasense, desarrolladora de Dovexa.
@@ -13,7 +13,7 @@ Los archivos que abres (modelos 3D, dibujos, G-code, nubes de puntos…) se leen
 
 Si pulsas compartir, la app entrega el archivo que tienes abierto (con los que le hayas añadido, como texturas), o la imagen o el archivo que has creado a partir de él, a la aplicación que tú elijas (correo, mensajería, nube…). Ese envío lo inicias tú, no pasa por Plegasense y lo que ocurra después depende de la política de esa aplicación.
 
-Muy de vez en cuando, tras usar la app varios días, Dovexa puede pedirte que la valores. Lo hace con el panel de valoración de Google Play: lo muestra y lo gestiona Google Play, no Dovexa. La app no envía datos ni recibe tu valoración, y no se conecta a Internet para ello; lo que ocurra con ese panel depende de la política de privacidad de Google Play.
+Muy de vez en cuando, tras usar la app varios días, Dovexa puede mostrar un aviso propio para pedirte que la valores. Si aceptas, se abre la ficha de Dovexa en Google Play (o en el navegador). Dovexa no envía datos ni recibe tu valoración; lo que hagas en Google Play se rige por su política de privacidad.
 
 ## 3. Qué guarda la app en tu dispositivo
 - La lista de archivos abiertos recientemente: nombre, ubicación y **una copia local de los últimos archivos abiertos** (hasta 12 archivos de 50 MB como máximo, con sus texturas o archivos asociados), para que puedas volver a abrirlos aunque el original ya no esté. Esa copia queda en el almacenamiento privado de la app y no sale del dispositivo.
@@ -23,7 +23,7 @@ Muy de vez en cuando, tras usar la app varios días, Dovexa puede pedirte que la
 - Si abres un archivo de ejemplo, una copia del ejemplo (viene dentro de la app; no se descarga).
 - La ubicación del archivo que tienes abierto, que la app entrega a Android para volver a abrirlo si el sistema la cierra.
 - Una caché local de conversión de archivos CAD grandes, para abrirlos más rápido la próxima vez.
-- Copias temporales en la caché privada de la app: los archivos que te envían o compartes con Dovexa (quedan como mucho los dos últimos; los anteriores se borran al recibir otro), los que tú compartes desde ella (se sustituyen en el siguiente envío) y los que hay que convertir o descomprimir para abrirlos.
+- Copias temporales en la caché privada de la app: los archivos que te envían o compartes con Dovexa (quedan como mucho los de los dos últimos envíos, con hasta tres archivos cada uno; los anteriores se borran al recibir otro), los que tú compartes desde ella (se sustituyen en el siguiente envío) y los que eliges con el selector de archivos y los que hay que convertir o descomprimir para abrirlos.
 - Los archivos que guardas tú mismo desde la app (por ejemplo, un DXF exportado), en la ubicación que elijas.
 
 Lo que la app guarda en su almacenamiento privado se borra al desinstalarla; los archivos que guardes tú en otra ubicación se quedan allí. La app no se incluye en copias de seguridad en la nube. La caché y la lista de recientes se pueden vaciar borrando los datos de la app en los ajustes del sistema.
@@ -44,7 +44,7 @@ Si Dovexa cambiase de modo que se tratasen datos (por ejemplo, si se añadiera u
 
 # Dovexa Privacy Policy (English)
 
-Last updated: December 9, 2026
+Last updated: December 28, 2026
 
 ## 1. Who is responsible
 Plegasense, developer of Dovexa.
@@ -57,7 +57,7 @@ The files you open (3D models, drawings, G-code, point clouds…) are read and p
 
 If you tap share, the app hands the file you have open (with any files you added to it, such as textures), or the image or file you created from it, to the app you choose (email, messaging, cloud storage…). You start that transfer, it does not go through Plegasense, and what happens next is governed by that app's policy.
 
-Very occasionally, after you have used the app for several days, Dovexa may ask you to rate it. It does so through the Google Play rating panel: Google Play displays and manages it, not Dovexa. The app does not send data or receive your rating, and does not connect to the Internet for this; what happens with that panel is governed by Google Play's privacy policy.
+Very occasionally, after you have used the app for several days, Dovexa may show its own message asking you to rate it. If you accept, Dovexa's Google Play page opens (or your browser). Dovexa does not send data or receive your rating; what you do on Google Play is governed by its privacy policy.
 
 ## 3. What the app stores on your device
 - The list of recently opened files: name, location and **a local copy of the most recently opened files** (up to 12 files of 50 MB each, with their textures or companion files), so you can reopen them even if the original is gone. The copy stays in the app's private storage and never leaves your device.
@@ -67,7 +67,7 @@ Very occasionally, after you have used the app for several days, Dovexa may ask 
 - If you open a sample file, a copy of that sample (it ships inside the app; nothing is downloaded).
 - The location of the file you have open, which the app hands to Android so it can reopen it if the system closes the app.
 - A local conversion cache for large CAD files, to open them faster next time.
-- Temporary copies in the app's private cache: files sent to or shared with Dovexa (at most the last two are kept; older ones are deleted when another one arrives), files you share from it (replaced by the next share) and files that must be converted or unpacked to be opened.
+- Temporary copies in the app's private cache: files sent to or shared with Dovexa (at most those from the last two transfers are kept, up to three files each; older ones are deleted when another one arrives), files you share from it (replaced by the next share) and files you pick with the file picker, and files that must be converted or unpacked to be opened.
 - Files you save yourself from the app (for example an exported DXF), in the location you choose.
 
 Whatever the app keeps in its private storage is deleted when you uninstall it; files you save yourself in another location stay there. The app is not included in cloud backups. The cache and the recent list can be cleared by clearing the app's data in the system settings.

@@ -2,6 +2,7 @@
 /// PDF del dibujo entero o, en un plano con capas, DXF de las visibles.
 library;
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -16,6 +17,8 @@ import '../model/lines.dart';
 import '../model/mesh.dart';
 import '../model/plan_export.dart';
 import '../render/camera.dart';
+import 'drawing_tools.dart' show DrawingController;
+import 'plan_sheet.dart';
 import 'plan_tools.dart';
 import 'recents.dart';
 import 'stl_tools.dart' show dovexaSheet, sheetTitle;
@@ -23,7 +26,7 @@ import 'theme.dart';
 
 const _channel = MethodChannel('dovexa/intent');
 
-enum _Kind { original, png, pdf, pdfAll, dxf }
+enum _Kind { original, png, pdf, pdfAll, dxf, scaled }
 
 /// El archivo abierto y los que se le añadieron (texturas, .bin, .mtl).
 /// Si Android vació la caché, vale la copia de Recientes; si no la hay (más de 50 MB),
@@ -116,17 +119,19 @@ Future<void> showDrawingShareSheet(
   Size view,
   List<String> files, {
   PlanController? plan,
+  DrawingController? draw,
   ExportMark? measure,
-}) => dovexaSheet(context, _ShareSheet(doc, cam, view, files, plan, measure));
+}) => dovexaSheet(context, _ShareSheet(doc, cam, view, files, plan, measure, draw));
 
 class _ShareSheet extends StatefulWidget {
-  const _ShareSheet(this.doc, this.cam, this.view, this.files, this.plan, this.measure);
+  const _ShareSheet(this.doc, this.cam, this.view, this.files, this.plan, this.measure, this.draw);
   final DrawingDocument doc;
   final OrbitCamera cam;
   final Size view;
   final List<String> files;
   final PlanController? plan;
   final ExportMark? measure;
+  final DrawingController? draw;
 
   @override
   State<_ShareSheet> createState() => _ShareSheetState();
@@ -180,8 +185,48 @@ class _ShareSheetState extends State<_ShareSheet> {
     return (await _channel.invokeMethod<Uint8List>('render', drawing))!;
   }
 
+  /// Unidades reales de un punto del dibujo en milímetros; null si el plano no dice su unidad.
+  double? get _mmPerUnit {
+    final plan = widget.plan;
+    if (plan != null) {
+      if (widget.doc.sheet >= 0) return plan.paperUnit?.mmPerUnit;
+      return plan.units.unitDeclared ? plan.units.unit.mmPerUnit * plan.scale : null;
+    }
+    final d = widget.draw;
+    if (d == null) return null;
+    if (widget.doc.sheet >= 0) {
+      return switch (widget.doc.paperUnit) {
+        0 => 25.4,
+        1 => 1.0,
+        _ => null,
+      };
+    }
+    return d.unitDeclared ? d.unit.mmPerUnit : null;
+  }
+
+  Future<void> _openSheet() async {
+    final plan = widget.plan;
+    var (cam, view) = wholeView(widget.doc, widget.cam);
+    if (view.longestSide > 700) view = view * (700 / view.longestSide);
+    final pxPerUnit = view.height / (2 * cam.distance * math.tan(cam.fovY / 2));
+    final marks = _marks && _measures > 0;
+    final drawing = buildExport(
+      widget.doc,
+      matrix: cam.projection(view.width / view.height) * cam.viewMatrix(),
+      width: view.width,
+      height: view.height,
+      pxPerUnit: pxPerUnit,
+      marks: !marks ? const [] : plan?.exportMarks(pxPerUnit) ?? [widget.measure!],
+      paper: true,
+    );
+    final nav = Navigator.of(context);
+    nav.pop();
+    await nav.push(MaterialPageRoute<void>(builder: (_) => PlanSheetPage(drawing, pxPerUnit, _mmPerUnit, _fileName, layout: widget.doc.sheet >= 0, blank: widget.doc.lines.groups.isNotEmpty && !widget.doc.lines.groups.any((g) => g.visible) && !widget.doc.fills.any((f) => f.visible), someHidden: widget.doc.hiddenDropped > 0 || widget.doc.lines.groups.any((g) => !g.visible))));
+  }
+
   Future<void> _run(_Kind kind, {bool save = false}) async {
     if (_busy != null) return;
+    if (kind == _Kind.scaled) return _openSheet();
     setState(() {
       _busy = kind;
       _error = null;
@@ -247,7 +292,7 @@ class _ShareSheetState extends State<_ShareSheet> {
         }
       }
     } catch (e) {
-      debugPrint('Compartir: $e');
+      if (kDebugMode) debugPrint('Compartir: $e');
       if (mounted) setState(() => _error = tr('No se ha podido preparar el archivo.'));
     }
     if (mounted) setState(() => _busy = null);
@@ -260,7 +305,7 @@ class _ShareSheetState extends State<_ShareSheet> {
     try {
       page = await _channel.invokeMethod<Uint8List>('preview', pdf);
     } catch (e) {
-      debugPrint('Vista previa: $e'); // sin ella se puede compartir y guardar igual
+      if (kDebugMode) debugPrint('Vista previa: $e'); // sin ella se puede compartir y guardar igual
     }
     if (!mounted) return null;
     return showDialog<bool>(
@@ -291,7 +336,7 @@ class _ShareSheetState extends State<_ShareSheet> {
                         try {
                           if (await store() && context.mounted) Navigator.pop(context, true);
                         } catch (e) {
-                          debugPrint('Guardar: $e');
+                          if (kDebugMode) debugPrint('Guardar: $e');
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(content: Text(tr('No se ha podido preparar el archivo.'))),
@@ -334,11 +379,13 @@ class _ShareSheetState extends State<_ShareSheet> {
         : Icon(icon, color: enabled ? DT.orange : DT.muted),
     title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
     subtitle: Text(sub, style: const TextStyle(color: DT.muted, fontSize: 12.5)),
-    trailing: IconButton(
-      icon: const Icon(Icons.download_rounded),
-      tooltip: '${tr('Guardar')}: $title', // si no, los cuatro se llaman igual
-      onPressed: enabled ? () => _run(kind, save: true) : null,
-    ),
+    trailing: kind == _Kind.scaled
+        ? const Icon(Icons.chevron_right_rounded, color: DT.muted) // abre sus ajustes; no guarda directamente
+        : IconButton(
+            icon: const Icon(Icons.download_rounded),
+            tooltip: '${tr('Guardar')}: $title', // si no, los cuatro se llaman igual
+            onPressed: enabled ? () => _run(kind, save: true) : null,
+          ),
     onTap: () => _run(kind),
   );
 
@@ -376,6 +423,12 @@ class _ShareSheetState extends State<_ShareSheet> {
                 Icons.fit_screen_outlined,
                 tr('PDF de todo el dibujo'),
                 tr('Entero, aunque ahora veas solo una parte'),
+              ),
+              _row(
+                _Kind.scaled,
+                Icons.straighten_outlined,
+                tr('PDF a escala'),
+                tr('Papel, escala y marco a tu gusto'),
               ),
               if (widget.plan != null)
                 _row(

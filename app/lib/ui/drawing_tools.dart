@@ -52,6 +52,9 @@ class DrawingController extends ChangeNotifier {
 
   static LengthUnit? _unitOfIns(int code) => _insUnits[code];
 
+  /// Unidad de un código $INSUNITS (null si es 0 o desconocido).
+  static LengthUnit? unitOfInsUnits(int code) => _insUnits[code];
+
   /// Código $INSUNITS de la unidad elegida a mano (0 si no tiene); null si vale la del archivo.
   int? get chosenInsUnits {
     if (!unitDeclared || identical(unit, _unitOfIns(doc.insUnits))) return null;
@@ -77,7 +80,17 @@ class DrawingController extends ChangeNotifier {
 
   /// Unidad con la que se muestran las medidas: la del archivo; en imperial, las métricas pasan a pulgadas.
   /// En un plano sin unidad los números se enseñan tal cual: no hay nada que convertir.
-  LengthUnit get displayUnit => !unitDeclared && doc.isPlan ? unit : Units.forFile(unit);
+  LengthUnit get displayUnit {
+    if (!unitDeclared && doc.isPlan) return unit;
+    final u = Units.forFile(unit);
+    // Un plano métrico grande (más de 3 m) en imperial se da en pies, no en miles de pulgadas.
+    if (identical(u, LengthUnit.inch) && !identical(unit, u) && !identical(unit, LengthUnit.usInch)) {
+      final b = doc.lines.bounds;
+      final big = [b.max[0] - b.min[0], b.max[1] - b.min[1]].reduce(math.max) * unit.mmPerUnit;
+      if (big.isFinite && big > 3000) return LengthUnit.foot;
+    }
+    return u;
+  }
 
   bool get unitFromFile => _unitOfIns(doc.insUnits) != null;
 
@@ -89,7 +102,13 @@ class DrawingController extends ChangeNotifier {
         tr('El archivo está incompleto: termina antes de tiempo. ¿Se cortó la descarga o la copia? Falta parte del dibujo.'),
         Float64List(0),
       ),
-    ...analysis.problems,
+    if (doc.pointsSkipped > 0)
+      DrawingProblem(
+        ProblemKind.incomplete,
+        tr('{n} puntos (POINT) no se dibujan: no son geometría de corte.', {'n': '${doc.pointsSkipped}'}),
+        Float64List(0),
+      ),
+    ...analysis.problems.where((p) => p.layer == null || included.contains(p.layer)),
     if (!unitDeclared)
       DrawingProblem(
         ProblemKind.unit,

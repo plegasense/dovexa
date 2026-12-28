@@ -37,7 +37,11 @@ class GcodeCard extends StatelessWidget {
     required this.onPlay,
     required this.onMode,
     required this.onHidden,
+    this.compact = false,
   });
+
+  /// En una vista pequeña (Multivista): solo el número de capa y el deslizador, para no tapar la pieza.
+  final bool compact;
   final Toolpath toolpath;
   final int lo, hi;
   final double frac;
@@ -67,9 +71,29 @@ class GcodeCard extends StatelessWidget {
       (ToolpathColorMode.height, tr('Altura')),
       (ToolpathColorMode.flat, tr('Liso')),
     ];
+    final playBtn = IconButton(
+      tooltip: playing ? tr('Pausar') : tr('Reproducir la impresión'),
+      visualDensity: VisualDensity.compact,
+      icon: Icon(
+        playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+        color: DT.orange,
+      ),
+      onPressed: onPlay,
+    );
+    final layersBtn = IconButton(
+      tooltip: lo == hi
+          ? tr('Mostrar todas las capas')
+          : tr('Solo esta capa'),
+      visualDensity: VisualDensity.compact,
+      icon: Icon(
+        lo == hi ? Icons.layers_rounded : Icons.layers_outlined,
+        color: lo == hi ? DT.orange : DT.muted,
+      ),
+      onPressed: () => lo == hi ? onRange(0, hi) : onRange(hi, hi),
+    );
     return Glass(
       radius: 26,
-      padding: const EdgeInsets.fromLTRB(18, 12, 12, 10),
+      padding: compact ? const EdgeInsets.fromLTRB(14, 6, 6, 2) : const EdgeInsets.fromLTRB(18, 12, 12, 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -81,38 +105,50 @@ class GcodeCard extends StatelessWidget {
               children: [
                 Text(
                   '${hi + 1}',
-                  style: const TextStyle(
-                    fontSize: 30,
+                  style: TextStyle(
+                    fontSize: compact ? 20 : 30,
                     fontWeight: FontWeight.w300,
                     height: 1,
                     fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
+                if (!compact)
                 Text(
                   ' / $n',
                   style: const TextStyle(color: DT.muted, fontSize: 14),
                 ),
-                const SizedBox(width: 12),
-                Text(
-                  'Z ${Units.plain(z, d: 2)}',
-                  style: const TextStyle(
-                    color: DT.mint,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    s.seconds == null ? '' : '${s.secondsFromSlicer ? '' : '≈ '}${formatDuration(elapsed)}',
-                    textAlign: TextAlign.end,
+                SizedBox(width: compact ? 6 : 12),
+                if (compact)
+                  Flexible(
+                    child: Text(
+                      'Z ${Units.plain(z, d: 2)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: DT.mint, fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                  )
+                else
+                  Text(
+                    'Z ${Units.plain(z, d: 2)}',
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: DT.mint, fontSize: 13.5, fontWeight: FontWeight.w600),
+                  ),
+                const SizedBox(width: 4),
+                if (compact) ...[playBtn, layersBtn],
+                if (!compact)
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                    s.seconds == null ? '' : '${s.secondsFromSlicer ? '' : '≈ '}${formatDuration(elapsed)}',
+                    maxLines: 1,
                     style: const TextStyle(
                       color: DT.muted,
                       fontSize: 13,
                       fontFeatures: [FontFeature.tabularFigures()],
                     ),
+                  ),
                   ),
                 ),
               ],
@@ -120,15 +156,7 @@ class GcodeCard extends StatelessWidget {
           ),
           Row(
             children: [
-              IconButton(
-                tooltip: playing ? tr('Pausar') : tr('Reproducir la impresión'),
-                visualDensity: VisualDensity.compact,
-                icon: Icon(
-                  playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                  color: DT.orange,
-                ),
-                onPressed: onPlay,
-              ),
+              if (!compact) playBtn,
               Expanded(
                 child: n < 2
                     ? const SizedBox(height: 40)
@@ -150,23 +178,15 @@ class GcodeCard extends StatelessWidget {
                         ),
                       ),
               ),
-              IconButton(
-                tooltip: lo == hi
-                    ? tr('Mostrar todas las capas')
-                    : tr('Solo esta capa'),
-                visualDensity: VisualDensity.compact,
-                icon: Icon(
-                  lo == hi ? Icons.layers_rounded : Icons.layers_outlined,
-                  color: lo == hi ? DT.orange : DT.muted,
-                ),
-                onPressed: () => lo == hi ? onRange(0, hi) : onRange(hi, hi),
-              ),
+              if (!compact) layersBtn,
             ],
           ),
+          if (!compact)
           Padding(
             padding: const EdgeInsets.only(left: 6, bottom: 8),
             child: GcodeLegend(toolpath: t, hidden: hidden, onHidden: onHidden),
           ),
+          if (!compact)
           Padding(
             padding: const EdgeInsets.only(left: 6),
             child: Wrap(
@@ -508,7 +528,7 @@ class GcodeInfoPanel extends StatelessWidget {
               final v = w[k];
               if (v == null || k == 0) continue;
               final nz = s.nozzle;
-              final rel = nz != null && nz > 0 ? ' (${v >= nz ? '+' : '−'}${tr('{p} % sobre la boquilla', {'p': ((v / nz - 1).abs() * 100).round()})})' : '';
+              final rel = nz != null && nz > 0 ? ' (${tr('{s}{p} % respecto a la boquilla', {'s': v >= nz ? '+' : '−', 'p': ((v / nz - 1).abs() * 100).round()})})' : '';
               rows.add(_row(tr(kFeatureNames[k]), '≈ ${Units.fine(v)}$rel'));
             }
             if (rows.isEmpty) return <Widget>[];
@@ -607,8 +627,12 @@ class CncCard extends StatelessWidget {
     required this.stock,
     required this.onStock,
     this.busy = false,
+    this.compact = false,
   });
   final bool stock;
+
+  /// En una vista pequeña (Multivista): solo la línea y el deslizador, para no tapar la pieza.
+  final bool compact;
 
   /// El material aún no está tallado hasta el punto elegido.
   final bool busy;
@@ -712,10 +736,12 @@ class CncCard extends StatelessWidget {
               ),
             ],
           ),
+          if (!compact)
           Padding(
             padding: const EdgeInsets.only(left: 6, bottom: 8),
             child: GcodeLegend(toolpath: t, hidden: const {}, onHidden: (_) {}),
           ),
+          if (!compact)
           Padding(
             padding: const EdgeInsets.only(left: 6),
             child: Wrap(
@@ -957,7 +983,7 @@ class CncInfoPanel extends StatelessWidget {
                 ? '${_len(c.rapidMm)} · ${Units.feedMin(kAssumedRapidMmMin)} ${tr('(supuesto)')}'
                 : _len(c.rapidMm),
           ),
-          _row(tr('Líneas'), Units.fmt(c.lineCount.toDouble(), d: 0)),
+          _row(tr('Líneas de código'), Units.fmt(c.lineCount.toDouble(), d: 0)),
           _section(Units.tru('LÍMITES (mm)')),
           _row('X', ax(0)),
           _row('Y', ax(1)),

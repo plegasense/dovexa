@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'dart:io';
 import 'dart:async';
 import 'dart:math' as math;
@@ -35,6 +36,7 @@ import 'stl_tools.dart';
 import 'threemf_tools.dart';
 import 'mesh_tools.dart';
 import '../model/plan_export.dart' show ExportMark;
+import 'multiview.dart';
 import 'plan_share.dart';
 import 'plan_tools.dart';
 import 'rig_player.dart';
@@ -77,14 +79,21 @@ const _kAutoMeasure = String.fromEnvironment(
 const _kHomeShot = bool.fromEnvironment('DOVEXA_HOME_SHOT');
 
 class ViewerPage extends StatefulWidget {
-  const ViewerPage({super.key});
+  const ViewerPage({super.key, this.embedded = false, this.initialPath, this.active = true, this.camera, this.onClose});
+
+  /// Dentro de Multivista: sin inicio, bienvenida ni pistas; la cierra quien la aloja.
+  final bool embedded;
+  final String? initialPath;
+  final bool active;
+  final OrbitCamera? camera;
+  final VoidCallback? onClose;
   @override
   State<ViewerPage> createState() => _ViewerPageState();
 }
 
 class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
   final _headerKey = GlobalKey(), _cardKey = GlobalKey();
-  final OrbitCamera cam = OrbitCamera();
+  late final OrbitCamera cam = widget.camera ?? OrbitCamera();
   final GlobalKey _boundary = GlobalKey();
   final GlobalKey<ScaffoldState> _scaffold = GlobalKey<ScaffoldState>();
   DovexaRenderer? _renderer;
@@ -143,7 +152,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
 
   /// Con la barra ya hecha: elige las pistas (la primera vez de esa familia) y señala el botón.
   void _tipToolbar(Document doc, List<Widget> items) {
-    if (_kAutoOpen.isNotEmpty) return;
+    if (_kAutoOpen.isNotEmpty || widget.embedded) return;
     final family = switch (doc) {
       ModelDocument() => _cad != null ? TipFamily.cad : TipFamily.mesh,
       DrawingDocument d => d.isPlan ? TipFamily.plan : TipFamily.vector,
@@ -160,7 +169,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     final bar = {for (final b in items.whereType<ToolButton>()) b.tooltip};
     _tips = [for (final t in tipsFor(family)) if (t.tool == null || bar.contains(t.tool)) t];
     // Con un panel abierto no hay pista a la vista: tampoco marco.
-    if (_tipStep >= _tips.length || sidePanel.value != null) return;
+    if (_tipStep >= _tips.length || _panel != null) return;
     final target = _tips[_tipStep].tool;
     final i = items.indexWhere((w) => w is ToolButton && w.tooltip == target);
     if (i < 0) return;
@@ -287,6 +296,22 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
   }
 
   @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    Units.notifier.removeListener(_onUnitsChanged);
+    L.choice.removeListener(_onUnitsChanged);
+    L.systemTick.removeListener(_onSystemLocale);
+    sidePanel.removeListener(_onSidePanel);
+    if (!widget.embedded) {
+      tutorialReplay.removeListener(_showWelcome);
+      sampleRequest.removeListener(_openSample);
+    }
+    _playTimer?.cancel();
+    _disposeCad();
+    super.dispose();
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed && _playing) _stopPlay();
   }
@@ -372,29 +397,36 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    if (widget.embedded) _welcome = false;
     WidgetsBinding.instance.addObserver(this);
     cam.addListener(() => _overlayTick.value++);
     Units.notifier.addListener(_onUnitsChanged);
     L.choice.addListener(_onUnitsChanged);
     L.systemTick.addListener(_onSystemLocale);
     sidePanel.addListener(_onSidePanel);
-    tutorialReplay.addListener(_showWelcome);
-    sampleRequest.addListener(_openSample);
+    if (!widget.embedded) {
+      tutorialReplay.addListener(_showWelcome);
+      sampleRequest.addListener(_openSample);
+    }
     // Archivos recibidos desde "Abrir con" o "Compartir" (Android).
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid && !widget.embedded) {
       _intents.setMethodCallHandler((c) async {
-        if (c.method == 'open' && mounted) _open(c.arguments as String);
+        if (c.method == 'open' && mounted) _openIncoming(c.arguments as String);
       });
     }
     DovexaRenderer.instance()
         .then((r) async {
           if (!mounted) return;
-          setState(() => _renderer = r);
+          setState(() => _renderer = widget.embedded ? r.clone() : r);
+          if (widget.embedded) {
+            if (widget.initialPath != null) _open(widget.initialPath!);
+            return;
+          }
           await _skipWelcomeForOldUsers();
           if (!mounted) return;
           if (Platform.isAndroid) {
             final shared = await _intents.invokeMethod<String>('initial');
-            if (shared != null && mounted) _open(shared);
+            if (shared != null && mounted) _openIncoming(shared);
           }
           if (_kAutoOpen.isNotEmpty) _open(_kAutoOpen);
           if (_kHomeShot) _maybeShot(delay: 3600);
@@ -408,6 +440,18 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
             });
           }
         });
+  }
+
+  /// Android entrega una ruta, o varias separadas por salto de línea.
+  void _openIncoming(String arg) {
+    final all = arg.split('\n').where((p) => p.isNotEmpty).toList();
+    final paths = all.where((p) => !p.startsWith('#')).toList();
+    final total = all.length > paths.length ? int.tryParse(all.last.substring(1)) ?? 0 : 0;
+    if (paths.length > 1) {
+      openMany(context, paths, total);
+    } else if (paths.isNotEmpty) {
+      _open(paths.first);
+    }
   }
 
   /// Quien ya usaba la app no ve la bienvenida: ni al actualizar (sin nada anotado y con
@@ -431,7 +475,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
 
   /// Android guarda cuál es, por si cierra la app en segundo plano.
   void _rememberOpen(String? path) {
-    if (Platform.isAndroid) _intents.invokeMethod<void>('current', path);
+    if (Platform.isAndroid && !widget.embedded) _intents.invokeMethod<void>('current', path);
   }
 
   /// Al cambiar de sistema de unidades se vuelve a abrir el archivo para rehacer los resúmenes (chips).
@@ -498,6 +542,14 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     if (p.needsRealLength) askRealLength(context, p);
   }
 
+  /// Decimales del tamaño de un plano: pulgadas y pies con la precisión del oficio (1/32 in, 3 mm).
+  static int _sizeDigits(LengthUnit? u, double minSide) {
+    if (u == null) return 2;
+    if (identical(u, LengthUnit.inch) || identical(u, LengthUnit.usInch)) return Units.inDigits(minSide);
+    if (identical(u, LengthUnit.foot) || identical(u, LengthUnit.usFoot)) return minSide >= 100 ? 2 : 3;
+    return minSide < 10 ? 2 : 1;
+  }
+
   /// Cabecera de un plano: cuánto mide y, solo si falta algo, qué no se ve.
   List<Widget> _planChips(DrawingController dc) {
     final d = dc.doc;
@@ -505,10 +557,10 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     // Una presentación se mide en la unidad de su papel; si no la dice, no se inventa.
     final paper = d.sheet >= 0;
     final u = paper ? _plan!.paperUnit : dc.unit;
-    final shown = u == null ? null : (!paper && !dc.unitDeclared ? u : Units.forFile(u));
-    // Dos decimales siempre: [LengthUnit.length] sumaría otros dos en pulgadas.
+    final shown = u == null ? null : (paper ? Units.forFile(u) : dc.displayUnit);
     final k = shown == null ? 1.0 : u!.mmPerUnit / shown.mmPerUnit;
-    var size = '${LengthUnit.numText(s[0] * k, 2)} × ${LengthUnit.numText(s[1] * k, 2)}';
+    final nd = _sizeDigits(shown, math.min(s[0], s[1]) * k);
+    var size = '${LengthUnit.numText(s[0] * k, nd)} × ${LengthUnit.numText(s[1] * k, nd)}';
     if (shown != null && (paper || dc.unitDeclared)) size = '$size ${shown.symbol}';
     final objects = d.info?.counts.values.fold<int>(0, (a, n) => a + n) ?? 0;
     final files = d.info?.missingFiles.length ?? 0;
@@ -547,8 +599,9 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
   List<Widget> _sizeChips(DrawingController dc) {
     final s = dc.doc.lines.bounds.size;
     // Los decimales salen del valor que se enseña, no del que trae el archivo, e iguales en las dos cotas.
-    final small = math.min(s[0], s[1]) * dc.unit.mmPerUnit / dc.displayUnit.mmPerUnit < 10;
-    final d = small ? 2 : 1;
+    var d = _sizeDigits(dc.displayUnit, math.min(s[0], s[1]) * dc.unit.mmPerUnit / dc.displayUnit.mmPerUnit);
+    // `len` ya añade 2 decimales en pulgadas.
+    if (identical(dc.displayUnit, LengthUnit.inch) || identical(dc.displayUnit, LengthUnit.usInch)) d = math.max(0, d - 2);
     return [
       InfoChip(
         Icons.straighten,
@@ -679,8 +732,9 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     );
   }
 
-  void _closeDoc() {
+  void _closeDoc({bool keepPane = false}) {
     sidePanel.value = null;
+    if (widget.embedded && !keepPane) return widget.onClose?.call();
     _rememberOpen(null);
     _disposeCad();
     setState(() {
@@ -717,7 +771,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     // (salvo al retraducir por un cambio de unidades/idioma: esa hoja se cierra sola).
     if (mounted && !keepSheets) {
       _scaffold.currentState?.closeEndDrawer();
-      Navigator.of(context).popUntil((r) => r.isFirst);
+      if (!widget.embedded) Navigator.of(context).popUntil((r) => r.isFirst);
     }
     sidePanel.value = null; // usa el controlador del archivo que se va a sustituir
     final seq = ++_loadSeq;
@@ -875,22 +929,26 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
           }
           if (!isPlot && d.lines.segmentCount < 400000) {
             try {
-              chips.add(InfoChip(Icons.content_cut_rounded, dc.summary));
-              final ok = dc.readyToCut;
               chips.add(
-                InfoChip(
-                  ok
-                      ? Icons.check_circle_outline_rounded
-                      : Icons.warning_amber_rounded,
-                  ok
-                      ? tr('Listo para cortar')
-                      : (dc.problems.length == 1
-                            ? tr('1 aviso')
-                            : tr('{n} avisos', {'n': dc.problems.length})),
-                  color: ok ? DT.mint : DT.orangeSoft,
-                  onTap: ok
-                      ? null
-                      : () => _showNotes(tr('Avisos'), [for (final p in dc.problems) dc.problemText(p)]),
+                ListenableBuilder(
+                  listenable: dc,
+                  builder: (_, _) => Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      InfoChip(Icons.content_cut_rounded, dc.summary),
+                      InfoChip(
+                        dc.readyToCut ? Icons.check_circle_outline_rounded : Icons.warning_amber_rounded,
+                        dc.readyToCut
+                            ? tr('Listo para cortar')
+                            : (dc.problems.length == 1 ? tr('1 aviso') : tr('{n} avisos', {'n': dc.problems.length})),
+                        color: dc.readyToCut ? DT.mint : DT.orangeSoft,
+                        onTap: dc.readyToCut
+                            ? null
+                            : () => _showNotes(tr('Avisos'), [for (final p in dc.problems) dc.problemText(p)]),
+                      ),
+                    ],
+                  ),
                 ),
               );
             } catch (_) {}
@@ -1741,7 +1799,8 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
         return;
       }
       // El documento anterior se cierra: así el aviso no queda sobre el título y las medidas de otro archivo.
-      _closeDoc();
+      _closeDoc(keepPane: true);
+      if (!mounted) return;
       setState(() {
         _error = '${path.split('/').last}\n$msg';
         _errorAddFor = e is MissingDataFile ? path : null;
@@ -1878,9 +1937,19 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     }
   }
 
+  DateTime _activatedAt = DateTime(2000);
+
+  @override
+  void didUpdateWidget(ViewerPage old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !old.active) _activatedAt = DateTime.now();
+  }
+
   void _onTap(TapUpDetails d) {
     final doc = _doc;
     if (doc == null || _viewport.isEmpty) return;
+    // En Multivista, el toque que activa el panel no debe además seleccionar una pieza.
+    if (widget.embedded && DateTime.now().difference(_activatedAt).inMilliseconds < 700) return;
     switch (doc) {
       case ModelDocument m:
         if (_stl?.measuring == true) {
@@ -2097,12 +2166,12 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     });
   }
 
-  void _focusSelection() {
+  void _focusSelection({bool all = false}) {
     _viewMoved = false;
     final doc = _doc;
     if (doc is ModelDocument) {
       final scene = doc.scene;
-      final list = _selected.isEmpty
+      final list = _selected.isEmpty || all
           ? scene.instances(onlyVisible: false, explode: _cad?.options.explode ?? 0)
           : scene.instancesOf(_selected);
       if (list.isEmpty) return;
@@ -2141,6 +2210,17 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
   }
 
   /// Atrás sale primero de la herramienta activa (medir) y solo después cierra el documento.
+  /// Hay algo que Atrás deshace antes de salir (panel, medición, pantalla completa).
+  bool get _busyForBack =>
+      _panel != null ||
+      _fullScreen ||
+      _measuring ||
+      _stl?.measuring == true ||
+      _mesh?.measuring == true ||
+      _tmf?.measuring == true ||
+      _cad?.measuring == true ||
+      _cloud?.measuring == true;
+
   bool _leaveTool() {
     if (_plan?.back() == true) return true;
     if (_measuring) {
@@ -2175,37 +2255,49 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
 
   // ------------------------------------------------------------------ interfaz
 
+  /// Tamaño del espacio propio: en Multivista, el de la vista y no el de la pantalla.
+  Size get _area => widget.embedded && _viewport.height > 0 ? _viewport : MediaQuery.sizeOf(context);
+
+  /// En Multivista solo la vista activa enseña el panel de herramienta.
+  Widget? get _panel => widget.active ? sidePanel.value : null;
+
   Orientation? _lastOrientation;
 
   @override
   Widget build(BuildContext context) {
     final doc = _doc;
     final welcome = doc == null && !_loading && _welcome != false;
-    final showHome = doc == null && !_kHomeShotSkip && !welcome;
+    final showHome = doc == null && !_kHomeShotSkip && !welcome && !widget.embedded;
     if (doc == null) _tips = const [];
     // La barra se construye antes: de ella salen las pistas que se enseñan.
-    final toolbar = doc != null && !_fullScreen ? _toolbar(doc) : null;
+    final toolbar = doc != null && !_fullScreen && (!widget.embedded || widget.active) ? _toolbar(doc) : null;
     final tip = toolbar != null && _tipStep < _tips.length &&
-            !_loading && _error == null && !_planSearching && sidePanel.value == null
+            !_loading && _error == null && !_planSearching && _panel == null
         ? _tips[_tipStep]
         : null;
     final ori = MediaQuery.orientationOf(context);
     if (_lastOrientation != null && _lastOrientation != ori && doc != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         // Un plano se reencaja siempre; el resto, si la vista no se ha movido a mano.
-        if (mounted && _doc == doc && (doc is DrawingDocument || !_viewMoved)) _focusSelection();
+        if (mounted && _doc == doc && (doc is DrawingDocument || widget.embedded || !_viewMoved)) _focusSelection(all: widget.embedded);
+        // En un panel de Multivista el tamaño nuevo llega unos fotogramas después de girar.
+        if (widget.embedded) {
+          Future.delayed(const Duration(milliseconds: 450), () {
+            if (mounted && _doc == doc && !_viewMoved) _focusSelection(all: true);
+          });
+        }
       });
     }
     _lastOrientation = ori;
     return PopScope(
-      canPop: !_drawerOpen && doc == null && !_loading && !welcome,
+      canPop: widget.embedded ? !(widget.active && _busyForBack) : (!_drawerOpen && doc == null && !_loading && !welcome),
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
+        if (didPop || (widget.embedded && !widget.active)) return;
         if (welcome) {
           _endWelcome();
         } else if (_drawerOpen) {
           _scaffold.currentState?.closeEndDrawer();
-        } else if (sidePanel.value != null) {
+        } else if (_panel != null) {
           sidePanel.value = null;
         } else if (_loading) {
           setState(() {
@@ -2214,7 +2306,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
           });
         } else if (_fullScreen) {
           _toggleFullScreen();
-        } else if (!_leaveTool()) {
+        } else if (!_leaveTool() && !widget.embedded) {
           _closeDoc();
         }
       },
@@ -2247,6 +2339,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                 )
               : LayersPanel(
                   lines: d.lines,
+                  fills: d.fills,
                   onChanged: () => setState(() => _repaint++),
                 ),
         ),
@@ -2315,7 +2408,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                       padding: EdgeInsets.fromLTRB(
                         // En horizontal el panel de G-code ocupa la izquierda.
                         doc is ToolpathDocument && ori == Orientation.landscape
-                            ? _sidePanelWidth(MediaQuery.sizeOf(context).width) + 24
+                            ? _sidePanelWidth(_area.width) + 24
                             : 12,
                         8,
                         84,
@@ -2363,22 +2456,22 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-            if (doc != null && !_fullScreen)
+            if (toolbar != null)
               Positioned(
                 right: 12,
                 // Con un panel abajo queda menos alto: la barra empieza bajo la cabecera.
                 top: MediaQuery.paddingOf(context).top +
-                    (sidePanel.value != null && ori == Orientation.portrait ? 108 : 8),
+                    (_panel != null && ori == Orientation.portrait ? 108 : 8),
                 bottom:
                     8 +
-                    (sidePanel.value != null && ori == Orientation.portrait
-                        ? MediaQuery.sizeOf(context).height * 0.4
+                    (_panel != null && ori == Orientation.portrait
+                        ? _area.height * 0.4
                         : _animated && ori == Orientation.portrait
                         ? MediaQuery.paddingOf(context).bottom + 130
                         : doc is ToolpathDocument && ori == Orientation.portrait
-                        ? 250
+                        ? math.min(250.0, _area.height * 0.3)
                         : (_tmf != null ? (_tmf!.multiPlate ? 140 : 70) : 0)),
-                child: Center(child: toolbar),
+                child: Center(child: _HintScroll(child: toolbar)),
               ),
             if (_draw != null)
               ListenableBuilder(
@@ -2388,7 +2481,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
             if (_plan != null)
               Positioned(
                 left: 12,
-                right: ori == Orientation.landscape ? 84 : 12,
+                right: ori == Orientation.landscape ? (widget.embedded ? 100 : 84) : 12,
                 bottom: 0,
                 child: SafeArea(
                   top: false,
@@ -2406,7 +2499,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
             if (_animated)
               Positioned(
                 left: 12,
-                right: ori == Orientation.landscape ? 84 : 12,
+                right: ori == Orientation.landscape ? (widget.embedded ? 100 : 84) : 12,
                 bottom: 0,
                 child: SafeArea(
                   child: Padding(
@@ -2434,17 +2527,18 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                 ),
               ),
             // En horizontal el panel va a un lado, para no tapar el recorrido.
-            if (doc is ToolpathDocument && !_fullScreen && sidePanel.value == null)
+            if (doc is ToolpathDocument && !_fullScreen && _panel == null && (!widget.embedded || widget.active))
               Positioned(
                 left: 12,
-                right: ori == Orientation.landscape ? null : 12,
-                width: ori == Orientation.landscape ? _sidePanelWidth(MediaQuery.sizeOf(context).width) : null,
-                top: ori == Orientation.landscape ? MediaQuery.paddingOf(context).top + 108 : null,
+                right: ori == Orientation.landscape && !widget.embedded ? null : (widget.embedded ? 64 : 12),
+                width: ori == Orientation.landscape && !widget.embedded ? _sidePanelWidth(_area.width) : null,
+                top: ori == Orientation.landscape && !widget.embedded ? MediaQuery.paddingOf(context).top + 108 : null,
                 bottom: 0,
                 child: SafeArea(
                   right: ori != Orientation.landscape,
                   child: Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
+                    // En Multivista el nombre del archivo va debajo del reproductor.
+                    padding: EdgeInsets.only(bottom: widget.embedded ? 30 : 8),
                     child: _sideScroll(ori == Orientation.landscape, !doc.toolpath.isFdm
                         ? CncCard(
                             toolpath: doc.toolpath,
@@ -2457,6 +2551,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                             onPlay: _togglePlay,
                             onMode: _setColorMode,
                             stock: _showStock,
+                            compact: widget.embedded,
                             busy: _stockBusy,
                             onStock: _toggleStock,
                           )
@@ -2471,27 +2566,32 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                             onPlay: _togglePlay,
                             onMode: _setColorMode,
                             onHidden: _setHidden,
+                            compact: widget.embedded,
                           )),
                   ),
                 ),
               ),
-            if (_cad != null && sidePanel.value == null)
+            if (_cad != null && _panel == null)
               Positioned(
                 left: 16,
                 bottom: (_cad!.measuring || _cad!.selectedPmi != null)
                     ? 190
                     : 28,
                 child: SafeArea(
-                  child: ViewCube(
-                    cam: cam,
-                    onView: (yaw, pitch) => _standardView(yaw, pitch),
+                  child: Transform.scale(
+                    scale: widget.embedded ? 0.7 : 1,
+                    alignment: Alignment.bottomLeft,
+                    child: ViewCube(
+                      cam: cam,
+                      onView: (yaw, pitch) => _standardView(yaw, pitch),
+                    ),
                   ),
                 ),
               ),
             if (_cad?.selectedPmi != null && _cad?.measuring != true)
               Positioned(
                 left: 12,
-                right: MediaQuery.orientationOf(context) == Orientation.landscape ? 84 : 12,
+                right: MediaQuery.orientationOf(context) == Orientation.landscape ? (widget.embedded ? 100 : 84) : 12,
                 bottom: 0,
                 child: SafeArea(
                   top: false,
@@ -2504,7 +2604,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
             if (_cad?.measuring == true)
               Positioned(
                 left: 12,
-                right: MediaQuery.orientationOf(context) == Orientation.landscape ? 84 : 12,
+                right: MediaQuery.orientationOf(context) == Orientation.landscape ? (widget.embedded ? 100 : 84) : 12,
                 bottom: 0,
                 child: SafeArea(
                   top: false,
@@ -2514,7 +2614,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-            if (sidePanel.value case final panel?) _sidePanelCard(panel, ori == Orientation.landscape),
+            if (_panel case final panel?) _sidePanelCard(panel, ori == Orientation.landscape),
             if (_error != null) _errorCard(),
             if (_loading)
               ColoredBox(
@@ -2537,7 +2637,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
 
   /// Hoja que se usa mirando el modelo: abajo en vertical, a la izquierda en horizontal.
   Widget _sidePanelCard(Widget child, bool landscape) {
-    final size = MediaQuery.sizeOf(context);
+    final size = _area;
     return Positioned(
       left: 12,
       right: landscape ? null : 12,
@@ -2600,8 +2700,8 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
         // La barra de herramientas ocupa unos 72 px a la derecha: el modelo se centra en el resto.
         // Con el panel de reproducción a un lado, se centra en lo que queda a su derecha.
         final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
-        final panel = sidePanel.value != null;
-        final side = landscape && (panel || _doc is ToolpathDocument);
+        final panel = _panel != null;
+        final side = landscape && !widget.embedded && (panel || _doc is ToolpathDocument);
         cam.ndcShiftY = panel && !landscape ? 0.25 : 0;
         cam.ndcShiftX = _fullScreen || c.maxWidth <= 0
             ? 0
@@ -2736,10 +2836,11 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
         _boundary.currentContext?.size ?? MediaQuery.sizeOf(context),
         files,
         plan: _plan,
+        draw: _draw,
         measure: measure,
       );
     } catch (e) {
-      debugPrint('Compartir: $e');
+      if (kDebugMode) debugPrint('Compartir: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('No se ha podido preparar el archivo.'))));
       }
@@ -2762,7 +2863,7 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                if (!widget.embedded) Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     ToolButton(
@@ -2793,6 +2894,12 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                           tooltip: tr('Compartir'),
                           onTap: _share,
                         ),
+                      if (_openedPath != null)
+                        if (!widget.embedded) ToolButton(
+                          icon: Icons.view_agenda_outlined,
+                          tooltip: tr('Con otro archivo'),
+                          onTap: () => openWithOther(context, _openedPath!),
+                        ),
                       ToolButton(
                         icon: Icons.fullscreen_rounded,
                         tooltip: tr('Pantalla completa'),
@@ -2805,12 +2912,12 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                   padding: const EdgeInsets.only(left: 8, right: 4),
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
-                      maxWidth: MediaQuery.of(context).size.width - 70,
+                      maxWidth: (widget.embedded ? _area.width - 20 : MediaQuery.of(context).size.width) - 70,
                     ),
                     child: Wrap(
                       spacing: 6,
                       runSpacing: 6,
-                      children: _stl != null
+                      children: (_stl != null
                           ? _stlChips(_stl!)
                           : (_tmf != null
                                 ? tmfChips(_tmf!)
@@ -2820,14 +2927,16 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                                             ? _chips
                                             : (_draw!.doc.isPlan
                                                   ? _planChips(_draw!)
-                                                  : [..._sizeChips(_draw!), ..._chips])))),
+                                                  : [..._sizeChips(_draw!), ..._chips]))))).take(widget.embedded ? 2 : 99).toList(),
                     ),
                   ),
                 ),
                 if (_selected.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(left: 8, top: 8),
+                    padding: EdgeInsets.only(left: 8, top: 8, right: widget.embedded ? 64 : 8),
                     child: Text(
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       tr('Seleccionado: {x}', {
                         'x': _selected.length == 1 && _tmf?.describe(_selected.first) != null
                             ? _tmf!.describe(_selected.first)!
@@ -2924,8 +3033,8 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                     padding: const EdgeInsets.only(left: 8, top: 8),
                     child: Text(
                       tr('Punto  ·  X {x}  ·  Y {y}  ·  toca otro para medir la distancia', {
-                        'x': (_measure[0].x + _drawOrigin.$1).toStringAsFixed(2).ldec,
-                        'y': (_measure[0].y + _drawOrigin.$2).toStringAsFixed(2).ldec,
+                        'x': _coord(_measure[0].x + _drawOrigin.$1),
+                        'y': _coord(_measure[0].y + _drawOrigin.$2),
                       }),
                       style: const TextStyle(
                         color: DT.mint,
@@ -3194,6 +3303,9 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
     _ => (0, 0),
   };
 
+  /// Coordenada del archivo en la unidad que se muestra.
+  String _coord(double v) => _draw?.len(v) ?? v.toStringAsFixed(2).ldec;
+
   Widget _shapeLabel(Shape sh) {
     String f(double v) => _draw?.len(v) ?? v.toStringAsFixed(2);
     String ar(double v) => _draw?.area(v) ?? v.toStringAsFixed(1);
@@ -3203,8 +3315,8 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
         tr('Círculo  ·  Ø {d}  ·  R {r}  ·  centro X {x}  Y {y}', {
           'd': f(sh.radius * 2),
           'r': f(sh.radius),
-          'x': (sh.cx + _drawOrigin.$1).toStringAsFixed(2).ldec,
-          'y': (sh.cy + _drawOrigin.$2).toStringAsFixed(2).ldec,
+          'x': _coord(sh.cx + _drawOrigin.$1),
+          'y': _coord(sh.cy + _drawOrigin.$2),
         }),
       ShapeKind.arc =>
         tr('Arco  ·  R {r}  ·  {a}°  ·  longitud {l}', {
@@ -3302,7 +3414,15 @@ class _ViewerPageState extends State<ViewerPage> with WidgetsBindingObserver {
                     child: Text(tr('Añadir los archivos que faltan')),
                   ),
                 IconButton(
-                  onPressed: () => setState(() => _error = null),
+                  tooltip: tr('Cerrar'),
+                  onPressed: () {
+                    // En Multivista un panel sin archivo no sirve: se quita.
+                    if (widget.embedded && _doc == null) {
+                      widget.onClose?.call();
+                    } else {
+                      setState(() => _error = null);
+                    }
+                  },
                   icon: const Icon(Icons.close_rounded, size: 20),
                 ),
               ],
@@ -4575,6 +4695,47 @@ class _LoadingCardState extends State<_LoadingCard> {
                   ),
                 ),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Desplazable que avisa con una flecha cuando queda contenido por ver.
+class _HintScroll extends StatefulWidget {
+  const _HintScroll({required this.child});
+  final Widget child;
+  @override
+  State<_HintScroll> createState() => _HintScrollState();
+}
+
+class _HintScrollState extends State<_HintScroll> {
+  bool _up = false, _down = false;
+
+  bool _note(ScrollMetrics m) {
+    final up = m.extentBefore > 1, down = m.extentAfter > 1;
+    if (up != _up || down != _down) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() { _up = up; _down = down; });
+      });
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget arrow(IconData i) => IgnorePointer(child: Icon(i, size: 18, color: Colors.white70));
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (n) => _note(n.metrics),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) => _note(n.metrics),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            SingleChildScrollView(child: widget.child),
+            if (_up) Positioned(top: 0, child: arrow(Icons.keyboard_arrow_up)),
+            if (_down) Positioned(bottom: 0, child: arrow(Icons.keyboard_arrow_down)),
           ],
         ),
       ),

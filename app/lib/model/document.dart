@@ -55,6 +55,10 @@ class DrawingDocument extends Document {
   /// Ventanas con recorte no rectangular, que se recortan a su rectángulo.
   int viewsUnclipped = 0;
 
+  /// Capas apagadas en el propio archivo, que no se han cargado (no salen en el PDF).
+  int hiddenDropped = 0;
+  int pointsSkipped = 0;
+
   /// Unidad del papel de la presentación que se ve (ver DxfData.paperUnit).
   int paperUnit = 2;
 

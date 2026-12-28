@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/l10n.dart';
@@ -53,7 +54,7 @@ class ReviewPrompt {
               mode: LaunchMode.externalApplication);
         }
       } catch (e) {
-        debugPrint('reseña: $e');
+        if (kDebugMode) debugPrint('reseña: $e');
       } finally {
         _pending = false;
       }

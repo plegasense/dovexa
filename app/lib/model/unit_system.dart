@@ -88,8 +88,8 @@ class Units {
     return parts.length > 1 ? '$ip${L.decimal}${parts[1]}' : ip;
   }
 
-  /// Decimales para pulgadas: 0,0394 · 0,197 · 3,94 · 39,37 · 393,7.
-  static int inDigits(double a) => a == 0 ? 0 : a >= 100 ? 1 : (a >= 1 ? 2 : (a >= 0.1 ? 3 : 4));
+  /// Decimales para pulgadas: 0,0394 · 0,1875 · 2,375 · 39,370 · 393,70 (los planos en pulgadas llegan a 1/32 in).
+  static int inDigits(double a) => a == 0 ? 0 : a >= 1000 ? 1 : (a >= 100 ? 2 : (a >= 1 ? 3 : 4));
 
   /// Decimales para áreas y volúmenes en pulgadas cuadradas/cúbicas.
   static int inDigits2(double a) => a == 0 ? 0 : a >= 1000 ? 1 : (a >= 1 ? 2 : (a >= 0.01 ? 4 : 5));

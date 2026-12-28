@@ -244,7 +244,7 @@ GcodeData parseGcode(
   var badArcs = 0, badArcLine = 0, unknownGLine = 0;
   final unknownG = <int>{};
   var spMin = double.infinity, spMax = 0.0;
-  var coolant = false, sawSpindle = false;
+  var coolant = false, sawSpindle = false, sawCcw = false, safeZ = double.infinity, zKnown = false;
   String? units;
   var mixedUnits = false;
   final envMin = [double.infinity, double.infinity, double.infinity];
@@ -1094,6 +1094,7 @@ GcodeData parseGcode(
     }
     if (mCode == 3 || mCode == 4) {
       sawSpindle = true;
+      if (mCode == 4) sawCcw = true;
       if (ns != null && ns > 0) {
         spMin = math.min(spMin, ns);
         spMax = math.max(spMax, ns);
@@ -1221,6 +1222,9 @@ GcodeData parseGcode(
           layerZ[layerZ.length - 1] = tz;
           layerZPending = false;
         }
+        // Altura de seguridad: la menor Z de los rápidos que se desplazan en XY (la subida inicial a Z50 no cuenta).
+        if (nz != null) zKnown = true;
+        if (gCode == 0 && zKnown && (tx != x0 || ty != y0) && tz < safeZ) safeZ = tz;
         if (gCode == 0 && tz < z0 - 1e-6 && tz < 0) {
           rapidPlunges++;
           if (firstPlungeLine == 0) firstPlungeLine = lineNo;
@@ -1396,6 +1400,8 @@ GcodeData parseGcode(
               coolant: coolant,
               lineCount: lineNo,
               noSpindle: !sawSpindle,
+              spindleCcw: sawCcw,
+              safeZ: safeZ.isFinite ? safeZ : double.nan,
               usesFlow: unsupportedFlow,
               cutterComp: cutterComp,
               wcsCount: wcs.length,

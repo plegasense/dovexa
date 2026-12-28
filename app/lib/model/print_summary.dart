@@ -120,6 +120,8 @@ class CncStats {
     required this.coolant,
     required this.lineCount,
     required this.noSpindle,
+    this.spindleCcw = false,
+    this.safeZ = 0,
     this.usesFlow = false,
     this.cutterComp = false,
     this.wcsCount = 0,
@@ -147,6 +149,10 @@ class CncStats {
 
   /// Hay corte pero ningún M3/M4.
   final bool noSpindle;
+
+  /// Hay M4 (giro antihorario) y altura máxima de los rápidos (G0).
+  final bool spindleCcw;
+  final double safeZ;
 
   /// Estructuras de control que Dovexa no sabe seguir (el recorrido puede estar incompleto).
   final bool usesFlow;

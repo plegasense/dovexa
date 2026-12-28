@@ -68,6 +68,10 @@ class DxfData {
   bool hasModel = true;
   int viewsHidden = 0, viewsUnclipped = 0;
 
+  /// Capas apagadas o congeladas en el propio archivo cuyos objetos no se cargan.
+  int hiddenDropped = 0;
+  int pointsSkipped = 0;
+
   /// Unidad del papel de la presentación: 0 pulgadas, 1 milímetros, otra: no se sabe.
   int paperUnit = 2;
 
@@ -1469,6 +1473,8 @@ DxfData parseDxfBytes(Uint8List bytes, String fileName, {bool plan = false, int?
   var blockWeight = -3; // y su grosor
 
   // [frozen]: capas congeladas de las inserciones que contienen el objeto.
+  final droppedHidden = <String>{};
+  var pointsSkipped = 0;
   void emit(_Entity e, _M m, String blockLayer, int blockColor, int depth, [Set<String> frozen = const {}]) {
     if (depth > 12) return;
     // Objeto que el lector de DWG no dibuja: solo se apunta dónde está.
@@ -1488,7 +1494,10 @@ DxfData parseDxfBytes(Uint8List bytes, String fileName, {bool plan = false, int?
     if (layer == '0') layer = e.ownerLayer ?? '0';
     if (layer == '0' && blockLayer != '0') layer = blockLayer;
     final lay = layers[layer];
-    if (!plan && lay != null && lay.hidden) return;
+    if (!plan && lay != null && lay.hidden) {
+      droppedHidden.add(layer);
+      return;
+    }
     // Congelada solo en esta ventana: ahí no existe (ni lo que cuelgue de un bloque en ella).
     if (viewFrozen.contains(layer) || viewFrozen.contains(e.ownerLayer)) return;
     if (plan) {
@@ -1688,7 +1697,11 @@ DxfData parseDxfBytes(Uint8List bytes, String fileName, {bool plan = false, int?
         }
       case 'POINT':
         final x = e.first(10), y = e.first(20);
-        if (!plan || x == null || y == null) return;
+        if (x == null || y == null) return;
+        if (!plan) {
+          if (layer.toUpperCase() != 'DEFPOINTS') pointsSkipped++;
+          return;
+        }
         final px = m.tx(x, y), py = m.ty(x, y);
         if (b.clip != null && !inBox(b.clip!, px, py)) return;
         b.geo?.centre(px, py);
@@ -1756,7 +1769,7 @@ DxfData parseDxfBytes(Uint8List bytes, String fileName, {bool plan = false, int?
           if (i >= d.length) break;
           final flags = d[i].i;
           i++;
-          if (plan) contours.add((flags, b.trace = []));
+          contours.add((flags, b.trace = []));
           if ((flags & 2) != 0) {
             final hasBulge = num(72) != 0;
             final closed = num(73) != 0;
@@ -1875,7 +1888,16 @@ DxfData parseDxfBytes(Uint8List bytes, String fileName, {bool plan = false, int?
           }
           b.trace = null;
         }
-        if (!plan) return;
+        if (!plan) {
+          // Sin modo plano solo se añade el relleno macizo; el contorno ya está dibujado.
+          if ((e.firstInt(70) ?? 0) == 0) return;
+          final loops = [
+            for (final c in contours)
+              if (hatchLoop(c.$2) case final loop when loop.length >= 6) loop,
+          ];
+          b.fill(hl, rgb, loops);
+          return;
+        }
         var style = 0;
         final defs = <HatchLine>[];
         for (final q in d.skip(i)) {
@@ -2189,6 +2211,8 @@ DxfData parseDxfBytes(Uint8List bytes, String fileName, {bool plan = false, int?
     ..sheet = shownSheet == null ? -1 : wanted
     ..hasModel = model.isNotEmpty
     ..paperUnit = shownSheet?.paper ?? 2
+    ..hiddenDropped = droppedHidden.length
+    ..pointsSkipped = pointsSkipped
     ..viewsHidden = [for (final p in sheets) ...p.views].where((v) => !v.off && !v.drawable).length
     ..viewsUnclipped = [for (final p in sheets) ...p.views].where((v) => v.drawable && !v.off && v.shaped).length
     ..planLayers = [

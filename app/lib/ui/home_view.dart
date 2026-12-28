@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../model/unit_system.dart';
+import 'multiview.dart';
 import 'glass.dart';
 import 'logo.dart';
 import 'recents.dart';
@@ -72,6 +73,66 @@ class _HomeViewState extends State<HomeView>
     duration: Duration(milliseconds: widget.playIntro ? 2200 : 500),
   )..forward();
   List<RecentFile> _recents = [];
+  final List<String> _sel = []; // recientes marcados para verlos juntos o compararlos
+
+  void _toggle(String path) {
+    setState(() {
+      if (!_sel.remove(path) && _sel.length < kMaxViews) _sel.add(path);
+    });
+  }
+
+  Widget _selectionBar() {
+    final two = _sel.length == 2;
+    return Column(
+      children: [
+        Row(children: [
+          Expanded(
+            child: Text(
+              _sel.length < 2
+                  ? tr('1 seleccionado · toca otro para añadirlo (máx. {n})', {'n': kMaxViews})
+                  : (_sel.length >= kMaxViews ? '${_sel.length} / $kMaxViews · ${tr('Comparar es entre dos archivos')}' : tr('{k} seleccionados · toca otro para añadirlo (máx. {n})', {'k': _sel.length, 'n': kMaxViews})),
+              style: const TextStyle(color: DT.muted, fontSize: 13),
+            ),
+          ),
+          TextButton(onPressed: () => setState(_sel.clear), child: Text(tr('Cancelar'), style: const TextStyle(color: DT.muted))),
+        ]),
+        Row(
+          children: [
+            Expanded(
+              flex: 13,
+              child: SizedBox(
+                height: 54 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.3),
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: DT.orange, foregroundColor: DT.ink, shape: const StadiumBorder()),
+                  onPressed: _sel.length < 2 ? null : () => _go(viewTogether),
+                  icon: const Icon(Icons.view_agenda_outlined),
+                  label: FittedBox(fit: BoxFit.scaleDown, child: Text(tr('Ver juntos'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 10,
+              child: SizedBox(
+                height: 54 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.3),
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(shape: const StadiumBorder(), foregroundColor: DT.text),
+                  onPressed: two ? () => _go(compareTwo) : null,
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(tr('Comparar'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  void _go(Future<void> Function(BuildContext, List<String>) f) {
+    final paths = [..._sel];
+    setState(_sel.clear);
+    f(context, paths).whenComplete(_reload);
+  }
 
   /// «Probar con un ejemplo»: solo hasta que se abre el primer archivo propio.
   bool _offerSample = false;
@@ -79,6 +140,10 @@ class _HomeViewState extends State<HomeView>
   @override
   void initState() {
     super.initState();
+    _reload();
+  }
+
+  void _reload() {
     RecentsStore.load().then((r) {
       // Quien ya venía usando la app no ve nada nuevo, y borrar los recientes no lo trae de vuelta.
       if (r.isNotEmpty) Units.markSeen('own_file');
@@ -189,7 +254,12 @@ class _HomeViewState extends State<HomeView>
     final logoT = _slot(0.0, 0.62, Curves.easeInOutCubic);
     final wordT = _slot(0.40, 0.72);
     final bodyT = _slot(0.62, 1.0);
-    return Stack(
+    return PopScope(
+      canPop: _sel.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(_sel.clear);
+      },
+      child: Stack(
       fit: StackFit.expand,
       children: [
         // Fondo: cuadrícula de puntos de plano técnico con luz cálida tras el logo.
@@ -210,7 +280,7 @@ class _HomeViewState extends State<HomeView>
         SafeArea(
           child: LayoutBuilder(
             builder: (context, c) {
-              final recents = _recents.take(3).toList();
+              final recents = _recents.take(_sel.isEmpty ? 3 : 5).toList();
               final recentsH = recents.isEmpty ? 0.0 : 64.0 * recents.length + 14;
               // Apaisado en un móvil: logo a un lado y botones al otro, para que «Abrir archivo» se vea.
               final side = c.maxWidth > c.maxHeight && c.maxHeight < 600 && c.maxWidth >= 560;
@@ -218,7 +288,8 @@ class _HomeViewState extends State<HomeView>
               final noMark = !side && c.maxHeight < 249 + recentsH;
               // El logo se dibuja un 27 % más alto que su caja: se le reserva ese hueco y,
               // si los recientes dejan poco sitio, encoge en vez de salirse por arriba.
-              final rest = 252 + recentsH + (_offerSample ? 48 : 0);
+              final ts = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
+              final rest = (252 + recentsH + (_offerSample ? 48 : 0)) * ts;
               final base = c.maxHeight < 420 ? 96.0 : (c.maxHeight < 640 ? 150.0 : 210.0);
               final logo = side
                   ? ((c.maxHeight - 90) / 1.28).clamp(64.0, 210.0)
@@ -275,11 +346,19 @@ class _HomeViewState extends State<HomeView>
                                     _RecentRow(
                                       r,
                                       ago: _ago(r.openedAt),
-                                      onTap: () => widget.onOpenPath(r.path),
+                                      order: _sel.indexOf(r.path) + 1,
+                                      onLong: () => _toggle(r.path),
+                                      onTap: () => _sel.isEmpty ? widget.onOpenPath(r.path) : _toggle(r.path),
                                     ),
                                   const SizedBox(height: 14),
                                 ],
-                                SizedBox(
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(minHeight: recents.isEmpty || _sel.isNotEmpty ? 0 : 100),
+                                  child: _sel.isNotEmpty
+                                  ? _selectionBar()
+                                  : Align(
+                                alignment: Alignment.topCenter,
+                                child: Column(mainAxisSize: MainAxisSize.min, children: [SizedBox(
                                   width: double.infinity,
                                   height: 58,
                                   child: FilledButton.icon(
@@ -294,9 +373,17 @@ class _HomeViewState extends State<HomeView>
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
-                                    onPressed: widget.onPick,
+                                    onPressed: () => showOpenSheet(context, onOne: widget.onPick).whenComplete(_reload),
                                     icon: const Icon(Icons.folder_open_rounded),
                                     label: Text(tr('Abrir archivo')),
+                                  ),
+                                ),
+                                if (recents.length > 1)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 8, bottom: 8),
+                                    child: Text(tr('Mantén pulsado un reciente para verlo junto a otros o compararlo'), textAlign: TextAlign.center, style: const TextStyle(color: DT.muted, fontSize: 12)),
+                                  ),
+                                ]),
                                   ),
                                 ),
                                 const SizedBox(height: 4),
@@ -373,12 +460,15 @@ class _HomeViewState extends State<HomeView>
           ),
         ),
       ],
-    );
+    ));
   }
 }
 
 class _RecentRow extends StatelessWidget {
-  const _RecentRow(this.r, {required this.ago, required this.onTap});
+  const _RecentRow(this.r, {required this.ago, required this.onTap, this.onLong, this.order = 0});
+  final VoidCallback? onLong;
+  final int order; // posición en la selección (0 = sin marcar)
+  bool get selected => order > 0;
   final RecentFile r;
   final String ago;
   final VoidCallback onTap;
@@ -386,15 +476,17 @@ class _RecentRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
-    child: Material(
+    child: Stack(clipBehavior: Clip.none, children: [
+      Semantics(selected: selected, child: Material(
       color: const Color(0x0FFFFFFF),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: DT.border),
+        side: BorderSide(color: selected ? DT.orange : DT.border, width: selected ? 1.6 : 1),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
+        onLongPress: onLong,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
@@ -418,7 +510,18 @@ class _RecentRow extends StatelessWidget {
           ),
         ),
       ),
-    ),
+      )),
+      if (selected)
+        Positioned(
+          left: 6,
+          top: -6,
+          child: CircleAvatar(
+            radius: 11,
+            backgroundColor: DT.orange,
+            child: Text('$order', style: const TextStyle(color: DT.ink, fontWeight: FontWeight.w700, fontSize: 13)),
+          ),
+        ),
+    ]),
   );
 }
 

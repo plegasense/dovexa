@@ -35,7 +35,11 @@ class DrawingProblem {
     this.asSegments = false,
     this.value = 0,
     this.isGap = false,
+    this.layer,
   });
+
+  /// Capa del contorno abierto (null si el aviso no es de una sola capa).
+  final String? layer;
 
   /// Hueco (en unidades del dibujo) o longitud del contorno abierto.
   final double value;
@@ -381,6 +385,7 @@ DrawingAnalysis analyzeDrawing(
         c.poly,
         value: isGap ? gap : c.length,
         isGap: isGap,
+        layer: groups.isEmpty ? null : groups[c.group].name,
       ),
     );
   }

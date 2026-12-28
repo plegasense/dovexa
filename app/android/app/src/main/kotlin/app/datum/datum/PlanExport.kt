@@ -72,14 +72,33 @@ object PlanExport {
         val ops = args["ops"] as List<*>
         val out = ByteArrayOutputStream()
         if (args["pdf"] == true) {
-            val pw = if (w >= h) 842 else 595
-            val ph = if (w >= h) 595 else 842
-            val s = min((pw - 40) / w, (ph - 40) / h)
+            // Hoja a escala: la medida de la página y cuántos puntos del papel es un punto de pantalla.
+            val sheet = args["sheet"] as Map<*, *>?
+            val pw = sheet?.f("pw")?.roundToInt() ?: if (w >= h) 842 else 595
+            val ph = sheet?.f("ph")?.roundToInt() ?: if (w >= h) 595 else 842
+            val s = sheet?.f("k") ?: min((pw - 40) / w, (ph - 40) / h)
             val doc = PdfDocument()
             try {
                 val page = doc.startPage(PdfDocument.PageInfo.Builder(pw, ph, 1).create())
                 val c = page.canvas
-                c.translate((pw - w * s) / 2, (ph - h * s) / 2)
+                if (sheet != null) {
+                    val frame = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = 1.4f
+                        color = Color.BLACK
+                    }
+                    (sheet["frame"] as List<*>?)?.let { f ->
+                        val r = f.map { (it as Number).toFloat() }
+                        c.drawRect(r[0], r[1], r[2], r[3], frame)
+                    }
+                    (sheet["tag"] as String?)?.let { t ->
+                        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = maxOf(11f, pw / 140f); color = Color.BLACK; textAlign = Paint.Align.RIGHT }
+                        c.drawText(t, sheet.f("tagX"), sheet.f("tagY"), p)
+                    }
+                    c.translate(sheet.f("ox"), sheet.f("oy"))
+                } else {
+                    c.translate((pw - w * s) / 2, (ph - h * s) / 2)
+                }
                 c.scale(s, s)
                 c.clipRect(0f, 0f, w, h)
                 c.translate(-left, -top)

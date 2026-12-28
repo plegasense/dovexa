@@ -2,7 +2,7 @@
 """Genera los archivos de ejemplo que van dentro de la app (app/assets/samples/): la pieza de Dovexa
 en un archivo de cada tipo. Todo se crea desde cero aquí: no hay nada de terceros.
 STEP y STL salen de core/tools/make_samples_step.cpp (Open CASCADE para Mac, ya compilado en third_party)."""
-import glob, math, os, random, struct, subprocess, tempfile
+import glob, math, os, random, struct, subprocess, sys, tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 OUT = os.path.join(ROOT, 'app', 'assets', 'samples')
@@ -40,7 +40,7 @@ def cad():
 
 
 # ---- DXF: planta y alzado, en capas, con cotas (el dibujo de cada cota va en su bloque, como en AutoCAD)
-def dxf():
+def dxf(rev=False):
     def pair(*kv):
         return [str(v) for v in kv]
 
@@ -88,16 +88,19 @@ def dxf():
 
     # Planta (centrada en el origen)
     ents += rect('OUTLINE', -H, -H, H, H)
-    ents += circle('HOLES', (0, 0), 16)
+    hole = 18 if rev else 16  # revisión B: taladro central de 36 en vez de 32
+    ents += circle('HOLES', (0, 0), hole)
     for c in CORNERS:
-        ents += circle('HOLES', c, 6) + circle('CONSTRUCTION', c, 10)
+        if not (rev and c == (44, 44)):  # revisión B: sin el taladro de una esquina
+            ents += circle('HOLES', c, 6)
+        ents += circle('CONSTRUCTION', c, 10)
         ents += line('CENTER', (c[0] - 13, c[1]), (c[0] + 13, c[1])) + line('CENTER', (c[0], c[1] - 13), (c[0], c[1] + 13))
     ents += line('CENTER', (-70, 0), (70, 0)) + line('CENTER', (0, -70), (0, 70))
     ents += circle('CONSTRUCTION', (0, 0), 30)
     dim((-H, H), (H, H), H + 16)
     dim((-44, -44), (44, -44), -H - 12, shift=8)  # el eje no cruza el número
     dim((-H, -H), (-H, H), -H - 16)
-    dim((-16, 0), (16, 0), 38, '%%c32', shift=8)  # por encima del círculo de 60
+    dim((-hole, 0), (hole, 0), 38, '%%c' + str(2 * hole), shift=8)  # por encima del círculo de 60
     # Alzado despiezado, a la derecha: los tres cuerpos separados (así cada uno es un contorno limpio)
     x = 190.0
     for y0, y1, holes in ((-60, -36, ((0, 16, 0, 24), (-44, 6, 0, 24), (44, 6, 0, 24))),
@@ -112,7 +115,7 @@ def dxf():
     dim((x + H, -60), (x + H, -36), x + H + 14)
     dim((x + H, -26), (x + H, 26), x + H + 14)
     dim((x + H, 36), (x + H, 60), x + H + 14)
-    ents += text('TEXT', 0, -100, 8, 'DOVEXA - TOP') + text('TEXT', x, -100, 8, 'DOVEXA - FRONT')
+    ents += text('TEXT', 0, -100, 8, 'DOVEXA - TOP' + (' REV B' if rev else '')) + text('TEXT', x, -100, 8, 'DOVEXA - FRONT')
 
     layers = (('OUTLINE', 7), ('HOLES', 4), ('CONSTRUCTION', 8), ('CENTER', 1), ('DIMENSIONS', 3), ('TEXT', 30))
     o = pair(0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1015', 9, '$INSUNITS', 70, 4, 0, 'ENDSEC')
@@ -123,7 +126,7 @@ def dxf():
     for b in blocks:
         o += b
     o += pair(0, 'ENDSEC', 0, 'SECTION', 2, 'ENTITIES') + ents + pair(0, 'ENDSEC', 0, 'EOF')
-    save('dovexa.dxf', '\n'.join(o) + '\n')
+    save('dovexa_b.dxf' if rev else 'dovexa.dxf', '\n'.join(o) + '\n')
 
 
 # ---- SVG para corte: las dos tapas de la pieza como chapas; rojo = corte, azul = grabado
@@ -229,7 +232,7 @@ def gcode():
 
 
 # ---- NC: fresado de la tapa (124 x 124 x 24 mm); cero en el centro de la cara superior
-def nc():
+def nc(rev=False):
     L = ['(Dovexa sample - cap plate 124 x 124 x 24)', '(T1 D=10 flat end mill)', 'G21 G90 G17', 'T1 M6 (D=10 FLAT END MILL)',
          'S10000 M3', 'G0 Z10']
 
@@ -243,9 +246,9 @@ def nc():
         L.extend(['G3 X%.3f Y%.3f I%.3f J0' % (x + o, y, -o), 'G0 Z5'])
 
     L.append('(central bore)')
-    helix(0, 0, 16, 5, 0, -25)
+    helix(0, 0, 18 if rev else 16, 5, 0, -25)
     L.append('(counterbores and holes)')
-    for x, y in CORNERS:
+    for x, y in CORNERS[:3] if rev else CORNERS:
         helix(x, y, 10, 5, 0, -8, 2)
         helix(x, y, 6, 5, -8, -25, 2)
     L.append('(outline)')
@@ -258,7 +261,7 @@ def nc():
                   'G1 X%.3f Y%.3f' % (s, -H), 'G2 X%.3f Y%.3f I%.3f J0' % (H, -s, -r),
                   'G1 X%.3f Y%.3f' % (-H, -s), 'G2 X%.3f Y%.3f I0 J%.3f' % (-s, -H, r), 'G0 Z2'])
     L.extend(['G0 Z25', 'M5', 'M30', ''])
-    save('dovexa.nc', '\n'.join(L))
+    save('dovexa_b.nc' if rev else 'dovexa.nc', '\n'.join(L))
 
 
 # ---- PLY: nube de puntos en color tomada de la superficie de la malla
@@ -289,7 +292,26 @@ def ply(count=40000):
     open(os.path.join(OUT, 'dovexa.ply'), 'wb').write(head.encode() + out)
 
 
-for f in (cad, dxf, svg, gcode, nc, ply):
-    f()
+# ---- Variantes B para probar Comparar (A es el ejemplo de siempre)
+def variants():
+    d = bytearray(open(os.path.join(OUT, 'dovexa.stl'), 'rb').read())
+    for i in range(struct.unpack('<I', d[80:84])[0]):
+        o = 84 + i * 50
+        v = list(struct.unpack('<12f', d[o:o + 48]))
+        if all(v[3 + 3 * k + 2] >= 76 - 1e-3 for k in range(3)):  # la tapa, 6 mm más alta
+            for k in range(3):
+                v[3 + 3 * k + 2] += 6
+            d[o:o + 48] = struct.pack('<12f', *v)
+    open(os.path.join(OUT, 'dovexa_b.stl'), 'wb').write(d)
+    dxf(True)
+    nc(True)
+
+
+if len(sys.argv) > 1:
+    for n in sys.argv[1:]:
+        globals()[n]()
+else:
+    for f in (cad, dxf, svg, gcode, nc, ply, variants):
+        f()
 for n in sorted(os.listdir(OUT)):
     print('%-14s %6.0f KB' % (n, os.path.getsize(os.path.join(OUT, n)) / 1024))
